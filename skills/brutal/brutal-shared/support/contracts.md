@@ -24,8 +24,8 @@ Provide operations to:
 
 Never approve, request changes, merge, force-push, delete a remote branch, or
 create a pull request unless the calling skill and user explicitly authorize
-that operation. A `$brutal-worker` invocation authorizes one ready pull request
-for its exact task, never a merge.
+that operation. A `$brutal-execute` invocation authorizes one ready pull request
+per selected task, never a merge.
 
 ## Work Store Contract
 
@@ -56,13 +56,13 @@ Write canonical sources:
 - `Source: brutal-plan`
 - `Source: brutal-wayfinder`
 - `Source: brutal-project-review`
-- `Source: brutal-worker`
+- `Source: brutal-execute`
 - `Source: brutal-pr-review`
 
-When deduplicating, also recognize provider-prefixed legacy sources, including
-`linear-*`, `gitlear-*`, `task-worker`, `linear-task-worker`,
-`gitlear-task-worker`, `gh-brutal-pr-review`,
-`linear-gh-brutal-pr-review`, and `gitlear-gh-brutal-pr-review`.
+When deduplicating, also recognize provider-prefixed legacy sources such as
+`linear-*`, `gitlear-*`, and `gh-brutal-pr-review`. For existing task PRs,
+verify the stable work-item reference, linked PR, repository, and head branch
+before updating a record or creating another one.
 
 ## Safety
 

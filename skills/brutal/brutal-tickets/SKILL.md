@@ -5,8 +5,7 @@ description: Decompose an approved specification into the smallest useful depend
 
 # Brutal Tickets
 
-Design implementation work that a fresh agent can complete one ticket at a
-time. Require an approved, decision-complete specification before starting.
+Design implementation work that can be completed one ticket at a time. Require an approved, decision-complete specification before starting.
 
 ## Draft Cohesive Scopes
 
@@ -17,7 +16,7 @@ planning target.
 
 Split a scope only when the parts have different hard blockers, ownership,
 rollout boundaries, or independently valuable outcomes. File count, crate or
-layer boundaries, implementation phases, parallelism, and context-window size
+layer boundaries, implementation phases, and context-window size
 do not justify a split by themselves.
 
 Treat ordinary implementation order inside one outcome as a checklist, not a
@@ -29,7 +28,7 @@ Each ticket must:
 - deliver a complete observable or verifiable outcome
 - depend only on work that genuinely blocks it
 - preserve a green integration state when it lands
-- give a fresh agent enough decisions and verification to finish or resume it
+- include enough decisions and verification to finish or resume it
 
 Use the fewest scopes that satisfy these conditions. Prefer a checklist inside
 one ticket over several tickets that only make sense together.

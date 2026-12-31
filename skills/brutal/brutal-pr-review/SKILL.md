@@ -11,9 +11,9 @@ Review the exact open pull request resolved through BRUTAL.md.
 
 1. Read `../brutal-shared/integration-resolver.md` and
    `../brutal-shared/support/contracts.md`.
-2. Reuse validated integrations, canonical local root, and exact pull request
-   from a managed phase. Otherwise resolve one code host and one work store and
-   read both support modules.
+2. Reuse integrations, canonical local root, and the exact pull request already
+   validated in this session. Otherwise resolve one code host and one work store
+   and read both support modules.
 3. Require an open pull request. Never create one or substitute a local diff.
 4. Read applicable repository rules and only the docs/manifests needed to
    interpret the changed surface. Load `references/rust.md` for Rust changes.
@@ -28,18 +28,17 @@ Review the exact open pull request resolved through BRUTAL.md.
 - Patch only owned comments beginning with an exact canonical marker. Recognize
   legacy markers for queue compatibility but write only v2 markers.
 
-## Snapshot And Reviewer Isolation
+## Snapshot And Review
 
 Key a review context by provider/repository, pull-request ref, base branch,
 base SHA, head branch, and head SHA. A matching head alone is insufficient: a
 base-only change invalidates the context. Reuse verification only for that exact
 snapshot and only while required checks still pass.
 
-When native reviewer subagents are available, launch them with
-`fork_turns: "none"` and give only the exact review snapshot. They must not
-inherit the worker’s implementation conversation. If subagents are
-unavailable, apply the same evidence isolation sequentially. Merge only
-validated structured findings.
+Review the snapshot in turn for core correctness, reliability and tests,
+maintainability, performance and security, and simplification. Validate each
+finding against current code and repository rules, then deduplicate the results.
+Refresh the evidence on every pass, including after implementing fixes.
 
 ## Review Modes
 

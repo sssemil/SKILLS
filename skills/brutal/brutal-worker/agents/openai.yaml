@@ -1,4 +1,0 @@
-interface:
-  display_name: "Brutal Worker"
-  short_description: "One-ticket phased implementation"
-  default_prompt: "Use $brutal-worker to complete one exact task from its phase context."

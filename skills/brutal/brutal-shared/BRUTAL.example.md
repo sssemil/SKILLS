@@ -4,9 +4,6 @@ integrations:
   code_host: github
   work_store: local
 
-execution:
-  worker_runtime: tmux
-
 providers:
   local:
     root: workspace
@@ -26,9 +23,5 @@ Loose prose is accepted when it identifies one provider per required role. A
 custom provider must name its role and document the complete contract from
 `brutal-shared/support/contracts.md`.
 
-When `providers.local.root` is relative, linked worker worktrees resolve it
-against the repository's primary worktree so every worker shares one queue.
-
-`execution.worker_runtime` accepts `tmux` or `subagent` and defaults to `tmux`
-when omitted. Use `subagent` to keep workers in the invoking Codex session's
-native collaboration tree instead of launching retained tmux sessions.
+Resolve a relative `providers.local.root` against the repository's primary
+worktree and retain that absolute path throughout execution.

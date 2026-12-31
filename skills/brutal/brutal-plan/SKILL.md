@@ -1,6 +1,6 @@
 ---
 name: brutal-plan
-description: Orchestrate repo-grounded grilling, specification review, cohesive ticket design, and work-store publication. Use when planning a feature, refactor, migration, or system change into a decision-complete parent plan and executable tasks through BRUTAL.md integrations.
+description: Guide repo-grounded grilling, specification review, cohesive ticket design, and work-store publication. Use when planning a feature, refactor, migration, or system change into a decision-complete parent plan and executable tasks through BRUTAL.md integrations.
 ---
 
 # Brutal Plan

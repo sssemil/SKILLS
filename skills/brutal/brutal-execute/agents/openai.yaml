@@ -1,0 +1,4 @@
+interface:
+  display_name: "Brutal Execute"
+  short_description: "Complete tasks in dependency order"
+  default_prompt: "Use $brutal-execute to complete this task or work through this plan in dependency order."

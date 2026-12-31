@@ -11,9 +11,9 @@ Drain generated provider findings, not work-store issues.
 
 1. Read `../brutal-shared/integration-resolver.md`,
    `../brutal-shared/support/contracts.md`, and the selected code-host module.
-2. Reuse a managed fix phase’s validated integrations, exact pull request,
-   review id, and base/head snapshot. Otherwise resolve the same open pull
-   request used by `brutal-pr-review`.
+2. Reuse this session's validated integrations, exact pull request, review id,
+   and base/head snapshot. Otherwise resolve the same open pull request used by
+   `brutal-pr-review`.
 3. Read full conversation comments, review comments, and thread state before
    selecting work. A cached count is not proof that the queue is drained.
 
@@ -43,7 +43,7 @@ new work. An occurrence is handled only when a provider comment starts with:
     <!-- brutal-pr-finding-fixer:v2:<fingerprint>:<review_id> -->
 
 Recognize legacy generated/handled markers for compatibility. Sort unhandled
-occurrences CRITICAL, MAJOR, MINOR, NIT. In a material-convergence fix phase,
+occurrences CRITICAL, MAJOR, MINOR, NIT. In a material-convergence pass,
 scan and drain the full all-severity queue; do not stop after the material
 subset or after a cached count reaches zero.
 
@@ -60,10 +60,6 @@ subset or after a cached count reaches zero.
    and concise notes.
 7. Re-read the complete queue and repeat until no unhandled occurrence for the
    review remains or a hard guard stops.
-
-In managed mode, perform only the `fix` phase for the supplied review queue.
-Exit without running the next review. Same-thread resume is only for an
-interrupted fix attempt.
 
 Redirect verbose test, diff, and provider output to run-local temporary logs.
 Return status and duration; on failure include no more than the last 200 lines

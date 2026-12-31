@@ -44,8 +44,7 @@ result of a genuine tradeoff. Do not edit either document yet.
 
 ## Stress-Test The Draft
 
-When independent reviewers are available, review the same draft and evidence
-from these perspectives:
+Review the draft and repository evidence from each perspective in turn:
 
 - architecture, module depth, and coupling
 - data model, compatibility, and migration safety

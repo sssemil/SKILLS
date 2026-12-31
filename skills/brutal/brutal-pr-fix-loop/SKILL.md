@@ -5,7 +5,7 @@ description: Run a bounded provider-neutral pull-request review and finding-fix 
 
 # Brutal PR Fix Loop
 
-Run the bounded review/fix orchestration without replacing source-skill rules.
+Review and fix the pull request in the current session for up to three passes.
 
 ## Source Skills
 
@@ -41,4 +41,3 @@ ordering and pass accounting.
 Report integrations, pull request, final head, stop reason, passes, findings
 created/fixed/skipped/blocked by severity, comment actions, commits, checks, and
 remaining generated occurrences.
-

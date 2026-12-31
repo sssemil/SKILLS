@@ -29,23 +29,9 @@ provider rules.
 - Do not impose a pass, elapsed-time, token, cost, commit, or no-progress limit.
 - A hard source-skill guard stops `blocked`; user interruption stops `canceled`.
 
-## Managed Phase Mode
+## Workflow
 
-Do not run the whole loop inside one Codex thread. Obey the supervisor's phase
-snapshot and perform only that phase:
-
-- `review`: run one fresh material-convergence review and return a checkpoint
-  with base/head snapshot, review id, counts by severity, queue counts, and
-  residual MINOR/NIT findings.
-- `fix`: drain the complete generated queue for that review occurrence, verify,
-  push, and return a checkpoint.
-
-The supervisor derives `review -> fix` when CRITICAL+MAJOR is nonzero and
-`review -> handoff` otherwise. Never choose or request the next phase yourself.
-Return the exact managed result and exit. Same-thread resume is only for an
-interrupted attempt in the same phase.
-
-## Standalone Or Native Mode
+Complete each review and fix pass in the current session.
 
 1. Reuse validated integrations and the exact open pull request when supplied;
    otherwise resolve them through BRUTAL.md.

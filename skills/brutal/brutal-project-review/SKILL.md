@@ -37,12 +37,10 @@ findings through the configured work-store adapter.
 4. For each selected subsystem:
    - mark it `in_progress`
    - gather relevant code, tests, migrations, APIs, configs, SQL, TOML, and docs
-   - write temporary context under the resolved review-state directory
-   - launch five reviewers when available: core correctness, reliability/tests,
+   - review the evidence in turn for core correctness, reliability/tests,
      maintainability, performance/security, and simplification
    - synthesize, dedupe, validate, and severity-check findings
    - write the subsystem report
-   - delete temporary context before stopping or reporting
 5. Only create persisted work for validated `CRITICAL` and `MAJOR` findings by
    default.
 
@@ -75,5 +73,5 @@ notes, dependencies, and verification commands.
 
 Lead with findings by severity. Include work store, created/updated finding refs,
 manifest path, parent ref, reviewed subsystem count, remaining subsystem count,
-and recommend `$brutal-swarm` for parallel fixes or `$brutal-worker` for one
-exact finding.
+and recommend `$brutal-execute` to implement one exact finding or work through
+the resulting plan.

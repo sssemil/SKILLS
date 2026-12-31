@@ -13,14 +13,17 @@ truth even when another GitHub connector is available.
 4. Read paginated files, issue comments, review comments, reviews, checks, and
    GraphQL thread state when thread resolution matters.
 
-For `$brutal-swarm` and `$brutal-worker`, also resolve the repository default
+For `$brutal-execute`, also resolve the repository default
 branch and require authenticated normal push plus pull-request read/create/edit
 access before provisioning work.
 
 ## Task Pull Requests
 
-- Find an existing task pull request by both exact `brutal-worker` body marker
-  and head branch before creating one.
+- Find an existing task pull request by its exact `brutal-execute` body marker
+  and head branch before creating one. Also inspect the task's existing PR link
+  and PR bodies containing its stable work-item reference. Reuse a unique match
+  only after verifying repository, task identity, and head branch; stop on
+  ambiguity.
 - Push with normal `git push`; compare the remote head after every push.
 - Create one ready pull request with explicit head and base branches. Patch only
   that matching pull request on resume.

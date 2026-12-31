@@ -1,14 +1,10 @@
 ---
 name: brutal-deepresearch
-description: Structured deep research pipeline with confirmation gates and resume support. Generates outline, launches parallel research agents, produces validated JSON results and markdown report.
-allowed-tools: Bash(ls:*), Bash(date:*), Bash(mkdir:*), Bash(rm:*), Bash(python:*), Bash(sleep:*), Bash(wc:*), Read, Write, Edit, Glob, Grep, WebSearch, Task, AskUserQuestion
+description: Structured deep research pipeline with confirmation gates and resume support. Researches items in order and produces validated JSON results and a markdown report.
+allowed-tools: Bash(ls:*), Bash(date:*), Bash(mkdir:*), Bash(python:*), Bash(wc:*), Read, Write, Edit, Glob, Grep, WebSearch, AskUserQuestion
 ---
 
-Structured deep research pipeline with confirmation gates and resume support. Generates research outline from model knowledge + web search, launches parallel research agents, produces validated JSON results per item, and generates a markdown report. Supports resuming interrupted sessions.
-
-Agent assumptions (applies to all agents and subagents):
-- All tools are functional and will work without error. Do not test tools or make exploratory calls.
-- Only call a tool if it is required to complete the task. Every tool call should have a clear purpose.
+Structured deep research pipeline with confirmation gates and resume support. Builds a research outline from model knowledge and web search, researches each item in the current session, and produces validated JSON results and a markdown report. Supports resuming interrupted sessions.
 
 ---
 
@@ -85,28 +81,15 @@ If resume mode is NOT detected, skip to Step 1.
 2. Read `fields.yaml` from the given session path to get field definitions
 3. Read `progress.yaml` (if it exists) for previous execution context
 
-### 0.5.2 Check Completed Results
+### 0.5.2 Reconcile Saved Results
 
-```bash
-ls <session_path>/results/*.json 2>/dev/null
-ls <session_path>/results/*.started 2>/dev/null
-```
+Read `../brutal-shared/research-method.md`. Validate saved results against the
+confirmed outline and fields, then reconcile progress. Retain valid results and
+research missing or invalid results again. Report completed and remaining items.
 
-Determine item status:
-- `.json` exists → **completed** (skip this item)
-- `.started` exists but no `.json` → **interrupted** (re-research this item)
-- Neither exists → **never started** (research this item)
+### 0.5.3 Continue Research Or Configure The Report
 
-### 0.5.3 Calculate Remaining Items
-
-Compare items in `outline.yaml` against completed results:
-- Log which items are completed and will be skipped
-- Log which items were interrupted and will be re-researched
-- Log which items never started and will be researched
-
-### 0.5.4 Branch to Execution or Report
-
-- **If remaining items exist**: Skip directly to Step 6 (Execute Deep Research), launching agents only for remaining items
+- **If remaining items exist**: Continue at Step 5 using the confirmed outline and fields
 - **If all items are complete**: Report "All items already completed" and skip directly to Step 7 (Report Configuration)
 
 **Resume mode skips Steps 1-4 entirely** — the outline and fields are already confirmed from the previous session.
@@ -158,123 +141,18 @@ only item 1 again unless the user changes the time range.
 
 Use the time range captured at Gate 1. Do not ask for it again.
 
-### 3.2 Launch Web Search Agent
+### 3.2 Supplement The Framework
 
-Launch 1 web-search-agent (background) using the Task tool with `model: sonnet` and `max_turns: 20`.
-
-**Parameter Retrieval**:
-- `{topic}`: User's research topic
-- `{YYYY-MM-DD}`: Current date from Step 0.2
-- `{step1_output}`: Complete output from Step 1 (items list + field framework)
-- `{time_range}`: User-specified time range
-
-**Hard Constraint**: The following prompt must be strictly reproduced, only replacing variables in `{xxx}`. Do not modify structure or wording.
-
-**Prompt Template**:
-
-```
-You are an elite internet researcher. Your task is to supplement an existing research framework with missing items and recommended fields.
-
-## Research Methodology
-
-Before searching, determine which search strategies apply to this topic. Use the appropriate strategies from the Search Strategy Reference below.
-
-Get today's date first:
-date +%Y-%m-%d
-
-Generate 5-10 different search query variations to maximize coverage:
-- Include technical terms, product names, and common variations
-- Think of how different people might describe the same topic
-- Use exact phrases in quotes for specific names
-- Include version numbers and dates when relevant
-
-## Information Gathering Standards
-- Read beyond the first few results - valuable information is often buried
-- Look for patterns across different sources
-- Pay attention to dates to ensure relevance
-- Note different approaches and their trade-offs
-- Identify authoritative sources and experienced contributors
-- Check for updated information or superseded approaches
-- Verify across multiple sources when possible
-
-## Task
-Research topic: {topic}
-Current date: {YYYY-MM-DD}
-
-Based on the following initial framework, supplement latest items and recommended research fields.
-
-## Existing Framework
-{step1_output}
-
-## Goals
-1. Verify if existing items are missing important objects
-2. Supplement items based on missing objects
-3. Continue searching for {topic} related items within {time_range} and supplement
-4. Supplement new fields
-
-## Output Requirements
-Return structured results directly (do not write files):
-
-### Supplementary Items
-- item_name: Brief explanation (why it should be added)
-...
-
-### Recommended Supplementary Fields
-- field_name: Field description (why this dimension is needed)
-...
-
-### Sources
-- [Source1](url1)
-- [Source2](url2)
-```
-
-**One-shot Example** (assuming researching AI Coding History):
-```
-## Task
-Research topic: AI Coding History
-Current date: 2025-12-30
-
-Based on the following initial framework, supplement latest items and recommended research fields.
-
-## Existing Framework
-### Items List
-1. GitHub Copilot: Developed by Microsoft/GitHub, first mainstream AI coding assistant
-2. Cursor: AI-first IDE, based on VSCode
-...
-
-### Field Framework
-- Basic Info: name, release_date, company
-- Technical Features: underlying_model, context_window
-...
-
-## Goals
-1. Verify if existing items are missing important objects
-2. Supplement items based on missing objects
-3. Continue searching for AI Coding History related items within since 2024 and supplement
-4. Supplement new fields
-
-## Output Requirements
-Return structured results directly (do not write files):
-
-### Supplementary Items
-- item_name: Brief explanation (why it should be added)
-...
-
-### Recommended Supplementary Fields
-- field_name: Field description (why this dimension is needed)
-...
-
-### Sources
-- [Source1](url1)
-- [Source2](url2)
-```
+Search the topic directly using the confirmed time range and current date.
+Read `../brutal-shared/research-method.md` for source selection and search
+strategies. Check the initial framework for missing items and useful fields.
+Record proposed additions, why each matters, and supporting source links.
 
 ### 3.3 Merge Findings
 
-After the web search agent completes, merge its findings with the initial framework:
-- Add supplementary items to the items list (avoid duplicates)
-- Add recommended fields to the field framework
-- Note sources for traceability
+Merge the search findings with the initial framework:
+- Add supplementary items without duplicates.
+- Add useful fields and retain sources for traceability.
 
 ---
 
@@ -334,226 +212,25 @@ categories:
 
 ---
 
-## Step 5: Deep Research - Preparation
+## Step 5: Prepare Research
 
-### 5.1 Read Outline
-
-Read `workspace/research/DR-<NNNN>-<slug>/outline.yaml` to get items list.
-
-### 5.2 Resume Check
-
-Check for completed and in-progress results in `results/`:
-
-```bash
-ls workspace/research/DR-<NNNN>-<slug>/results/*.json 2>/dev/null
-ls workspace/research/DR-<NNNN>-<slug>/results/*.started 2>/dev/null
-```
-
-Determine item status:
-- `.json` exists → **completed** (skip this item)
-- `.started` exists but no `.json` → **interrupted** (re-research this item)
-- Neither exists → **never started** (research this item)
-
-Log which items are being resumed vs skipped. Update `progress.yaml` (if it exists) with the current state before proceeding.
-
-### 5.3 Prepare Execution Plan
-
-Calculate:
-- Total remaining items (after subtracting completed and in-progress items)
-- Display which items will be researched and which are being skipped
+Read `outline.yaml`, `fields.yaml`, and
+`../brutal-shared/research-method.md`. Validate existing results using that
+reference, reconcile `progress.yaml`, and identify incomplete items.
+Show completed and remaining totals.
 
 ---
 
-## Step 6: Execute Deep Research
+## Step 6: Research Items In Order
 
-### 6.1 Launch Research Agents
+Apply the per-item procedure in `../brutal-shared/research-method.md` to each
+incomplete item in outline order. Finish research, write and validate the result,
+and update progress before starting the next item. Continue through the outline,
+recording any failed items and their recovery details.
 
-Launch remaining agents using the Task tool with `model: sonnet`, `run_in_background: true`, and `max_turns: 25`.
-
-**Batching strategy** based on remaining item count:
-- **10 or fewer items**: Launch ALL agents in a single parallel batch.
-- **More than 10 items**: Split into batches of 10. Launch each batch in parallel, wait for the batch to complete (using filesystem polling per 6.4), then launch the next batch. No inter-batch user approval needed — batching is automatic.
-
-Each agent researches one item and outputs JSON for that item.
-
-**Agent Prompt Template** (per item):
-
-**Hard Constraint**: The following prompt must be strictly reproduced, only replacing variables in `{xxx}`. Do not modify structure or wording.
-
-```
-You are an elite internet researcher specializing in finding relevant information across diverse online sources. Your expertise lies in creative search strategies, thorough investigation, and comprehensive compilation of findings.
-
-## Progress Tracking
-
-Before starting research, write a marker file to signal that this agent has started:
-Write an empty file to {started_path}
-
-After self-validation passes and the JSON result is confirmed correct, delete the marker file:
-rm {started_path}
-
-## Research Methodology
-
-Get today's date first:
-date +%Y-%m-%d
-
-Generate 5-10 different search query variations to maximize coverage:
-- Include technical terms, product names, and common variations
-- Think of how different people might describe the same topic
-- Use exact phrases in quotes for specific names
-- Include version numbers and dates when relevant
-
-### Search Strategy Reference
-
-Use the following search strategies based on what is relevant to the research topic:
-
-**GitHub/Debug Strategy** (for software, tools, technical projects):
-- Search GitHub Issues (open and closed) for known bugs and workarounds
-- Search for exact error messages in quotes
-- Look for issue templates that match the problem pattern
-- Check closed issues for resolution patterns
-- Identify version-specific issues
-
-**General Web Strategy** (for broad information gathering):
-Sources: Reddit, official documentation, blog posts, Hacker News, Dev.to, Medium, Discord, X/Twitter
-- Look for official recommendations first
-- Cross-reference with community consensus
-- Find examples from production use
-- Identify anti-patterns and common pitfalls
-- Note evolving best practices
-- Create structured comparisons with clear criteria
-- Find real-world usage examples and case studies
-- Look for performance benchmarks and user experiences
-
-**Academic Papers Strategy** (for research, algorithms, scientific topics):
-Sources: Google Scholar, arXiv, Hugging Face Papers, bioRxiv, ResearchGate, Semantic Scholar, ACM Digital Library, IEEE Xplore
-- Use Google Scholar as primary source with advanced search operators
-- Search by author names, paper titles, DOI numbers
-- Include year ranges to find seminal works and recent publications
-- Look for related papers and citation patterns
-- Search for preprints on arXiv and bioRxiv
-- Track citation networks to understand research evolution
-
-**Stack Overflow Strategy** (for programming, APIs, implementation):
-Sources: Stack Overflow, Stack Exchange, technical forums
-- Search for exact error messages and API names
-- Look for accepted answers and highly-voted alternatives
-- Check for version-specific solutions
-
-## Information Gathering Standards
-- Read beyond the first few results - valuable information is often buried
-- Look for patterns in solutions across different sources
-- Pay attention to dates to ensure relevance (note if information is outdated)
-- Note different approaches and their trade-offs
-- Identify authoritative sources and experienced contributors
-- Verify information across multiple sources when possible
-- Clearly indicate when information is speculative or unverified
-
-## Task
-Research {item_related_info}, output structured JSON to {output_path}
-
-## Field Definitions
-Read {fields_path} to get all field definitions
-
-## Output Requirements
-1. Output JSON according to fields defined in fields.yaml
-2. Mark uncertain field values with [uncertain]
-3. Add uncertain array at the end of JSON, listing all uncertain field names
-4. All field values must be in English
-
-## Self-Validation
-After writing the JSON file, read it back and verify:
-1. Every field defined in fields.yaml has a corresponding entry in the JSON
-2. The JSON is valid (properly formatted)
-3. All uncertain fields are listed in the uncertain array
-If validation fails, fix the JSON and re-write it.
-
-## Output Path
-{output_path}
-```
-
-**One-shot Example** (assuming researching GitHub Copilot):
-```
-## Progress Tracking
-
-Before starting research, write a marker file to signal that this agent has started:
-Write an empty file to <research_root>/DR-0001-ai-coding/results/GitHub_Copilot.started
-
-After self-validation passes and the JSON result is confirmed correct, delete the marker file:
-rm <research_root>/DR-0001-ai-coding/results/GitHub_Copilot.started
-
-## Task
-Research name: GitHub Copilot
-category: International Product
-description: Developed by Microsoft/GitHub, first mainstream AI coding assistant, ~40% market share, output structured JSON to <research_root>/DR-0001-ai-coding/results/GitHub_Copilot.json
-
-## Field Definitions
-Read <research_root>/DR-0001-ai-coding/fields.yaml to get all field definitions
-
-## Output Requirements
-1. Output JSON according to fields defined in fields.yaml
-2. Mark uncertain field values with [uncertain]
-3. Add uncertain array at the end of JSON, listing all uncertain field names
-4. All field values must be in English
-
-## Self-Validation
-After writing the JSON file, read it back and verify:
-1. Every field defined in fields.yaml has a corresponding entry in the JSON
-2. The JSON is valid (properly formatted)
-3. All uncertain fields are listed in the uncertain array
-If validation fails, fix the JSON and re-write it.
-
-## Output Path
-<research_root>/DR-0001-ai-coding/results/GitHub_Copilot.json
-```
-
-### 6.2 Parameter Construction
-
-For each item being researched:
-- `{item_related_info}`: The item's complete YAML content (name + category + description)
-- `{output_path}`: Absolute path to `workspace/research/DR-<NNNN>-<slug>/results/<item_name_slug>.json`
-  - Slugify: replace spaces with `_`, remove special characters
-- `{fields_path}`: Absolute path to `workspace/research/DR-<NNNN>-<slug>/fields.yaml`
-- `{started_path}`: Absolute path to `workspace/research/DR-<NNNN>-<slug>/results/<item_name_slug>.started`
-
-### 6.3 Write progress.yaml
-
-Immediately after launching all agents, write `progress.yaml` in the session directory:
-
-```yaml
-status: in_progress
-started: "<YYYY-MM-DD HH:MM>"
-total_items: <N>
-items:
-  - name: "<Item Name>"
-    slug: "<Item_Name>"
-    status: pending
-  # ... all items being researched
-```
-
-Items that were already completed (skipped) should not be listed — only items that agents were launched for.
-
-### 6.4 Monitor Progress (Filesystem-Based)
-
-**CRITICAL**: Do NOT use TaskOutput to read agent results. Agent outputs are large (extensive web search transcripts) and reading them into the orchestrator context will cause context window exhaustion. All research results are already persisted to disk as JSON files — the orchestrator only needs to check file existence.
-
-**Polling loop** — repeat until all items are resolved:
-
-1. Check completion status via filesystem:
-   ```bash
-   ls <session_path>/results/*.json 2>/dev/null | wc -l
-   ls <session_path>/results/*.started 2>/dev/null | wc -l
-   ```
-2. Calculate: `completed` = count of `.json` files, `in_progress` = count of `.started` files without matching `.json`, `remaining` = total - completed
-3. Display progress: "Progress: X/Y items completed, Z still running."
-4. If `in_progress > 0`, wait ~30 seconds (use `sleep 30` via Bash) then poll again
-5. If `in_progress == 0` (all agents have finished — either produced `.json` or exited), exit the loop
-
-**After polling loop completes:**
-1. Update `progress.yaml`:
-   - Set each item's status to `completed` if its `.json` file exists, or `failed` if only `.started` exists or neither exists
-   - Set overall `status` to `completed` if all items done, or `partial` if some are missing
-2. Report final status: "All agents complete. X/Y items researched successfully."
-3. If any items failed, list them and suggest using resume mode to retry
+Report the validated completion count. Set overall progress to `completed`
+only when every outlined item has a valid result; otherwise use `partial`
+and identify missing or invalid results in the report.
 
 ---
 
@@ -678,95 +355,6 @@ Present completion stats:
 
 ---
 
-# Search Strategy Reference
-
-These strategies are used by research agents to systematically explore information sources.
-
-## GitHub Debug Strategy
-
-**Trigger**: Software bugs, error debugging, issue lookup, version-specific problems
-
-**Sources**: GitHub Issues (open and closed)
-
-**Query Strategy**:
-- Search for exact error messages in quotes
-- Look for issue templates that match the problem pattern
-- Find workarounds, not just explanations
-- Check if it's a known bug with existing patches or PRs
-- Look for similar issues even if not exact matches
-- Identify if the issue is version-specific
-- Search for both the library name + error and more general descriptions
-- Check closed issues for resolution patterns
-
-## General Web Strategy
-
-**Trigger**: General information, news, product comparisons, best practices
-
-**Sources**:
-- Reddit (r/programming, r/webdev, r/javascript, topic-specific subreddits) - real-world experiences
-- Official documentation and changelogs - authoritative information
-- Blog posts and tutorials - detailed explanations
-- Hacker News - high-quality technical discourse
-- Dev.to - developer community with technical articles
-- Medium - technical blog platform with in-depth articles
-- Discord - official discussion channels for open source projects
-- X/Twitter - technical announcements and discussions from developers
-
-**Query Strategy**:
-- Look for official recommendations first
-- Cross-reference with community consensus
-- Find examples from production codebases
-- Identify anti-patterns and common pitfalls
-- Note evolving best practices and deprecated approaches
-- Create structured comparisons with clear criteria
-- Find real-world usage examples and case studies
-- Look for performance benchmarks and user experiences
-- Identify trade-offs and decision factors
-- Consider scalability, maintenance, and learning curve
-
-## Academic Papers Strategy
-
-**Trigger**: Paper search, academic research, algorithm fundamentals
-
-**Sources**:
-- Google Scholar (scholar.google.com) - comprehensive academic search engine
-- arXiv (arxiv.org) - preprints in physics, math, CS, and related fields
-- Hugging Face Papers (huggingface.co/papers) - trending ML/AI papers with community upvotes
-- bioRxiv (biorxiv.org) - preprints in biology and life sciences
-- ResearchGate (researchgate.net) - academic social network with papers and author profiles
-- Semantic Scholar (semanticscholar.org) - AI-powered academic search
-- ACM Digital Library and IEEE Xplore - CS and engineering papers
-
-**Query Strategy**:
-- Use Google Scholar as primary source with advanced search operators
-- Search by author names, paper titles, DOI numbers, institutions, and publication years
-- Use quotation marks for exact titles and author name combinations
-- Include year ranges to find seminal works and recent publications
-- Look for related papers and citation patterns to identify seminal works
-- Search for preprints on arXiv, bioRxiv, and institutional repositories
-- Check author profiles and ResearchGate for publications and PDFs
-- Identify open-access versions and legal paper download sources
-- Track citation networks to understand research evolution
-- Note impact factors, h-index, and citation counts for relevance assessment
-- Search for conference proceedings, journals, and workshop papers
-
-## Stack Overflow Strategy
-
-**Trigger**: Programming Q&A, code implementation, API usage
-
-**Sources**:
-- Stack Overflow and other Stack Exchange sites - technical Q&A
-- Technical forums and discussion boards - community wisdom
-
-**Query Strategy**:
-- Search for exact error messages and API signatures
-- Look for accepted answers and highly-voted alternatives
-- Check for version-specific solutions and deprecated approaches
-- Cross-reference with official documentation
-- Note common pitfalls mentioned in answers
-
----
-
 # Mindset
 
 You are not here to rubber-stamp research topics. You are here to ensure comprehensive, structured, high-quality research output. Every gap you miss is a blind spot in the final report.
@@ -776,11 +364,8 @@ Be direct. Be thorough. Be systematic.
 Do not:
 - Accept vague topics without clarification
 - Skip confirmation gates
-- Launch research agents before user confirms the outline
 - Generate files before Gate 2 confirmation
 - Generate reports before Gate 3 confirmation
-- Use TaskOutput to read research agent results (causes context exhaustion — use filesystem polling instead)
-- Launch more than 10 agents simultaneously (use automatic batching for larger sets)
 
 Do:
 - Generate comprehensive initial frameworks from domain knowledge
@@ -790,5 +375,5 @@ Do:
 - Track uncertain values across all results
 - Generate reproducible report scripts
 - Track progress in progress.yaml throughout execution
-- Write .started markers before each agent begins research
+- Validate and save each item's result before proceeding to the next
 - Support resume from any interrupted state

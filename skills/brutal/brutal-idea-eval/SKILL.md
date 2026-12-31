@@ -1,7 +1,7 @@
 ---
 name: brutal-idea-eval
 description: "Comprehensive IDEA evaluation combining Reality's Moat scar tissue framework, Revenue Reality Check, VC Power-Law filter, and structured deep research pipeline. Point it at an IDEA.md for end-to-end analysis: defensibility ratio, revenue viability, VC scalability, validated research, and synthesized verdict with pivot recommendations."
-allowed-tools: Bash(ls:*), Bash(date:*), Bash(mkdir:*), Bash(rm:*), Bash(python:*), Bash(sleep:*), Bash(wc:*), Read, Write, Edit, Glob, Grep, WebSearch, Task
+allowed-tools: Bash(ls:*), Bash(date:*), Bash(mkdir:*), Bash(rm:*), Bash(python:*), Bash(wc:*), Read, Write, Edit, Glob, Grep, WebSearch
 ---
 
 Comprehensive IDEA evaluation engine. Evaluates a single `IDEA.md` end-to-end using:
@@ -12,12 +12,6 @@ Comprehensive IDEA evaluation engine. Evaluates a single `IDEA.md` end-to-end us
 4. Structured Deep Research pipeline (claim validation, resume support, JSON output)
 
 Produces a validated brutal reality analysis, an optimistic opportunity lens, a structured deep research report, a final synthesized verdict, and a pivot recommendation.
-
-Agent assumptions (applies to all agents and subagents):
-- All tools are functional and will work without error. Do not test tools or make exploratory calls.
-- Only call a tool if it is required to complete the task. Every tool call should have a clear purpose.
-
----
 
 # Brutal Idea Evaluation Process
 
@@ -35,7 +29,7 @@ When pointed at an `IDEA.md`, execute these phases in order:
 
 Each phase builds on the previous. Do not skip phases.
 
-**Every phase writes its output to a file in the session directory and updates `state.yaml` before moving to the next phase.** This enables resume from zero context at any point.
+**Every phase writes its output to a file in the session directory and updates `state.yaml` before moving to the next phase.** These files preserve progress after an interruption.
 
 ### Session Directory Structure
 
@@ -184,7 +178,7 @@ Split the idea into two piles.
 
 ### Specifiable Parts
 
-APIs, dashboards, auth, billing logic, SDKs, ML training loops, UI components, orchestration layers, data pipelines, CRUD systems.
+APIs, dashboards, auth, billing logic, SDKs, ML training loops, UI components, workflow logic, data pipelines, CRUD systems.
 
 If AI can reproduce it from a description, it belongs here. Be generous — most software is specifiable.
 
@@ -413,7 +407,7 @@ Then update `state.yaml`: set `phase_4_revenue: completed`.
 
 # PHASE 5 — Initial Verdict Synthesis
 
-Before launching deep research, synthesize what you know into an initial verdict. This frames the research questions.
+Before starting deep research, synthesize what you know into an initial verdict. This frames the research questions.
 
 ## Verdict Dashboard
 
@@ -521,84 +515,13 @@ Proceed directly to web search supplement. Do not ask the user for confirmation.
 
 ## Step 6.2: Web Search Supplement
 
-Launch 1 web-search-agent (background) using the Task tool with `model: sonnet` and `max_turns: 20`.
+Read `../brutal-shared/research-method.md`. Search the idea's domain directly
+using the current date and the existing default range of since 2024. Check the
+claims catalog and initial framework for missing competitors, evidence, risks,
+and useful fields. Verify sources and note dates, uncertainty, and contradictions.
+Merge supported additions without duplicates and retain source links.
 
-**Parameter Retrieval**:
-- `{topic}`: The idea name/domain from IDEA.md
-- `{YYYY-MM-DD}`: Current date from Step 0.2
-- `{step1_output}`: Complete output from Step 6.1 (items list + field framework)
-- `{time_range}`: "Since 2024"
-
-**Hard Constraint**: The following prompt must be strictly reproduced, only replacing variables in `{xxx}`. Do not modify structure or wording.
-
-**Prompt Template**:
-
-```
-You are an elite internet researcher. Your task is to supplement an existing research framework with missing items and recommended fields.
-
-## Research Methodology
-
-Before searching, determine which search strategies apply to this topic. Use the appropriate strategies from the Search Strategy Reference below.
-
-Get today's date first:
-date +%Y-%m-%d
-
-Generate 5-10 different search query variations to maximize coverage:
-- Include technical terms, product names, and common variations
-- Think of how different people might describe the same topic
-- Use exact phrases in quotes for specific names
-- Include version numbers and dates when relevant
-
-## Information Gathering Standards
-- Read beyond the first few results - valuable information is often buried
-- Look for patterns across different sources
-- Pay attention to dates to ensure relevance
-- Note different approaches and their trade-offs
-- Identify authoritative sources and experienced contributors
-- Check for updated information or superseded approaches
-- Verify across multiple sources when possible
-
-## Task
-Research topic: {topic}
-Current date: {YYYY-MM-DD}
-
-Based on the following initial framework, supplement latest items and recommended research fields.
-
-## Existing Framework
-{step1_output}
-
-## Goals
-1. Verify if existing items are missing important objects
-2. Supplement items based on missing objects
-3. Continue searching for {topic} related items within {time_range} and supplement
-4. Supplement new fields
-
-## Output Requirements
-Return structured results directly (do not write files):
-
-### Supplementary Items
-- item_name: Brief explanation (why it should be added)
-...
-
-### Recommended Supplementary Fields
-- field_name: Field description (why this dimension is needed)
-...
-
-### Sources
-- [Source1](url1)
-- [Source2](url2)
-```
-
-### 6.2.1 Merge Findings
-
-After the web search agent completes, merge findings with the initial framework:
-- Add supplementary items (avoid duplicates)
-- Add recommended fields
-- Note sources for traceability
-
----
-
-### 6.2.2 Write Session Files
+### 6.2.1 Write Session Files
 
 After merging, immediately write:
 
@@ -630,170 +553,21 @@ categories:
 
 ---
 
-## Step 6.3: Deep Research Preparation
+## Step 6.3: Prepare Research
 
-### 6.3.1 Read Outline
+Read `outline.yaml`, `fields.yaml`, and
+`../brutal-shared/research-method.md`. Reconcile progress by validating saved
+results against the outline and required fields. Retain valid results and show
+which items remain incomplete.
 
-Read `workspace/idea-eval/IE-<NNNN>-<slug>/outline.yaml` to get items list.
+## Step 6.4: Research Items In Order
 
-### 6.3.2 Resume Check
-
-Check for completed and in-progress results:
-
-```bash
-ls workspace/idea-eval/IE-<NNNN>-<slug>/results/*.json 2>/dev/null
-ls workspace/idea-eval/IE-<NNNN>-<slug>/results/*.started 2>/dev/null
-```
-
-Determine item status:
-- `.json` exists = **completed** (skip)
-- `.started` exists but no `.json` = **interrupted** (re-research)
-- Neither exists = **never started** (research)
-
-### 6.3.3 Prepare Execution Plan
-
-Calculate total remaining items. Display which will be researched vs skipped.
-
----
-
-## Step 6.4: Execute Deep Research
-
-### 6.4.1 Launch Research Agents
-
-Launch remaining agents using the Task tool with `model: sonnet`, `run_in_background: true`, and `max_turns: 25`.
-
-**Batching strategy**:
-- **10 or fewer items**: Launch ALL agents in a single parallel batch.
-- **More than 10 items**: Split into batches of 10. Launch each batch in parallel, wait for completion via filesystem polling, then launch next batch.
-
-Each agent researches one item and outputs JSON.
-
-**Agent Prompt Template** (per item):
-
-**Hard Constraint**: The following prompt must be strictly reproduced, only replacing variables in `{xxx}`. Do not modify structure or wording.
-
-```
-You are an elite internet researcher specializing in finding relevant information across diverse online sources. Your expertise lies in creative search strategies, thorough investigation, and comprehensive compilation of findings.
-
-## Progress Tracking
-
-Before starting research, write a marker file to signal that this agent has started:
-Write an empty file to {started_path}
-
-After self-validation passes and the JSON result is confirmed correct, delete the marker file:
-rm {started_path}
-
-## Research Methodology
-
-Get today's date first:
-date +%Y-%m-%d
-
-Generate 5-10 different search query variations to maximize coverage:
-- Include technical terms, product names, and common variations
-- Think of how different people might describe the same topic
-- Use exact phrases in quotes for specific names
-- Include version numbers and dates when relevant
-
-### Search Strategy Reference
-
-Use the following search strategies based on what is relevant to the research topic:
-
-**General Web Strategy** (for broad information gathering):
-Sources: Reddit, official documentation, blog posts, Hacker News, Dev.to, Medium, Discord, X/Twitter
-- Look for official recommendations first
-- Cross-reference with community consensus
-- Find examples from production use
-- Identify anti-patterns and common pitfalls
-- Note evolving best practices
-- Create structured comparisons with clear criteria
-- Find real-world usage examples and case studies
-- Look for performance benchmarks and user experiences
-
-**Academic Papers Strategy** (for research, algorithms, scientific topics):
-Sources: Google Scholar, arXiv, Hugging Face Papers, bioRxiv, ResearchGate, Semantic Scholar, ACM Digital Library, IEEE Xplore
-- Use Google Scholar as primary source with advanced search operators
-- Search by author names, paper titles, DOI numbers
-- Include year ranges to find seminal works and recent publications
-- Look for related papers and citation patterns
-- Search for preprints on arXiv and bioRxiv
-- Track citation networks to understand research evolution
-
-## Information Gathering Standards
-- Read beyond the first few results - valuable information is often buried
-- Look for patterns in solutions across different sources
-- Pay attention to dates to ensure relevance (note if information is outdated)
-- Note different approaches and their trade-offs
-- Identify authoritative sources and experienced contributors
-- Verify information across multiple sources when possible
-- Clearly indicate when information is speculative or unverified
-
-## Task
-Research {item_related_info}, output structured JSON to {output_path}
-
-## Field Definitions
-Read {fields_path} to get all field definitions
-
-## Output Requirements
-1. Output JSON according to fields defined in fields.yaml
-2. Mark uncertain field values with [uncertain]
-3. Add uncertain array at the end of JSON, listing all uncertain field names
-4. All field values must be in English
-
-## Self-Validation
-After writing the JSON file, read it back and verify:
-1. Every field defined in fields.yaml has a corresponding entry in the JSON
-2. The JSON is valid (properly formatted)
-3. All uncertain fields are listed in the uncertain array
-If validation fails, fix the JSON and re-write it.
-
-## Output Path
-{output_path}
-```
-
-### 6.4.2 Parameter Construction
-
-For each item:
-- `{item_related_info}`: Item's complete YAML content (name + category + description)
-- `{output_path}`: Absolute path to `workspace/idea-eval/IE-<NNNN>-<slug>/results/<item_name_slug>.json`
-  - Slugify: replace spaces with `_`, remove special characters
-- `{fields_path}`: Absolute path to `workspace/idea-eval/IE-<NNNN>-<slug>/fields.yaml`
-- `{started_path}`: Absolute path to `workspace/idea-eval/IE-<NNNN>-<slug>/results/<item_name_slug>.started`
-
-### 6.4.3 Write progress.yaml
-
-Immediately after launching all agents:
-
-```yaml
-status: in_progress
-started: "<YYYY-MM-DD HH:MM>"
-total_items: <N>
-items:
-  - name: "<Item Name>"
-    slug: "<Item_Name>"
-    status: pending
-  # ... all items being researched
-```
-
-### 6.4.4 Monitor Progress (Filesystem-Based)
-
-**CRITICAL**: Do NOT use TaskOutput to read agent results. Agent outputs are large and reading them into the orchestrator context will cause context window exhaustion. All results are persisted to disk as JSON — the orchestrator only needs to check file existence.
-
-**Polling loop** — repeat until all items are resolved:
-
-1. Check completion:
-   ```bash
-   ls <session_path>/results/*.json 2>/dev/null | wc -l
-   ls <session_path>/results/*.started 2>/dev/null | wc -l
-   ```
-2. Calculate: `completed` = .json count, `in_progress` = .started without .json, `remaining` = total - completed
-3. Display: "Progress: X/Y items completed, Z still running."
-4. If `in_progress > 0`, wait ~30 seconds (`sleep 30`) then poll again
-5. If `in_progress == 0`, exit loop
-
-**After loop completes:**
-1. Update `progress.yaml` with final status per item
-2. Report: "All agents complete. X/Y items researched successfully."
-3. If any failed, list them and suggest resume
+Apply the per-item procedure in `../brutal-shared/research-method.md` to each
+incomplete item in outline order. Research the item directly, write its JSON,
+validate it, and update `progress.yaml` before continuing. Record failures
+with recovery details and continue the remaining research.
+Set overall progress to `completed` only when every outlined result validates;
+otherwise use `partial`. Carry coverage gaps into the report and final verdict.
 
 ---
 
@@ -857,7 +631,9 @@ python workspace/idea-eval/IE-<NNNN>-<slug>/generate_report.py
 
 ## Phase 6 Checkpoint: Update State
 
-After research agents complete: update `state.yaml`: set `phase_6_research: completed`.
+After every outlined result validates, set `phase_6_research: completed` in
+`state.yaml`. If any remain incomplete, keep it `in_progress` so a later resume
+retries them. A report or provisional verdict must identify those gaps.
 
 After report is generated: update `state.yaml`: set `phase_6_report: completed`.
 
@@ -869,7 +645,7 @@ Update `state.yaml`: set `phase_7_synthesis: in_progress`.
 
 ### Load Context for Synthesis
 
-On resume (zero context), re-read all prior outputs:
+On resume, re-read all prior outputs:
 1. `IDEA.md` from `idea_source` in `state.yaml`
 2. `phase-2-moat.md` — defensibility analysis
 3. `phase-3-vc.md` — VC filter results
@@ -1064,7 +840,7 @@ Reference these when you see them:
 
 # Resume Support
 
-This skill supports resuming from zero context at any point. All state is on disk.
+Resume interrupted work from saved state and validated outputs.
 
 ## Resume Triggers
 
@@ -1083,6 +859,12 @@ Read `state.yaml` from the session directory. This is the single source of truth
 
 ### Step R2: Determine Resume Point
 
+Before selecting the resume point, validate saved research results using
+`../brutal-shared/research-method.md` whenever an outline and fields exist.
+If any result is missing or invalid, set `phase_6_research: in_progress` and
+reset the report and synthesis states to `pending`. Preserve their existing
+files as provisional outputs until regenerated from the updated results.
+
 Scan phases in order. Find the first phase that is NOT `completed`:
 
 | state.yaml value | Resume action |
@@ -1093,7 +875,7 @@ Scan phases in order. Find the first phase that is NOT `completed`:
 | `phase_4_revenue: pending` or `in_progress` | Read IDEA.md + `phase-2-moat.md` + `phase-3-vc.md`. Run Phase 4. |
 | `phase_5_verdict: pending` or `in_progress` | Read IDEA.md + phases 2-4 files. Run Phase 5. |
 | `phase_6_research: pending` | Read IDEA.md + `phase-5-verdict.md`. Run Phase 6 from start. |
-| `phase_6_research: in_progress` | Read `outline.yaml` + `fields.yaml`. Check `results/` for completed items. Resume research for remaining items only. |
+| `phase_6_research: in_progress` | Read `outline.yaml` + `fields.yaml`, validate saved results, and continue at Step 6.3. If the outline or fields are missing, rebuild them from Phase 5 first. |
 | `phase_6_research: completed`, `phase_6_report: pending` or `in_progress` | Read `outline.yaml` + `fields.yaml`. Run report generation (Step 6.5+). |
 | `phase_6_report: completed`, `phase_7_synthesis: pending` or `in_progress` | Read all phase files + `report.md`. Run Phase 7. |
 | `phase_7_synthesis: completed` | Report "Session already complete." Present completion summary. |
@@ -1108,8 +890,9 @@ For the resume point identified, read ONLY the files needed:
 - **For Phase 4+**: read `phase-3-vc.md`
 - **For Phase 5+**: read `phase-4-revenue.md`
 - **For Phase 6+**: read `phase-5-verdict.md`
-- **For Phase 6 research resume**: read `outline.yaml`, `fields.yaml`, check `results/*.json` and `results/*.started`
-- **For Phase 7**: read `report.md` (do NOT read raw result JSONs into context — use `report.md` summary)
+- **For Phase 6 research resume**: read `outline.yaml`, `fields.yaml`, and
+  `progress.yaml`; validate saved JSON results using the shared research method
+- **For Phase 7**: read `report.md` and consult item results when needed to verify a claim
 
 ### Step R4: Continue Execution
 
@@ -1125,7 +908,7 @@ phase_2_moat:     completed if phase-2-moat.md exists
 phase_3_vc:       completed if phase-3-vc.md exists
 phase_4_revenue:  completed if phase-4-revenue.md exists
 phase_5_verdict:  completed if phase-5-verdict.md exists
-phase_6_research: completed if outline.yaml exists AND all items in outline.yaml have matching .json in results/
+phase_6_research: completed if outline.yaml and fields.yaml exist AND every outlined result validates against its required fields
 phase_6_report:   completed if report.md exists
 phase_7_synthesis: completed if verdict.md exists
 ```
@@ -1145,8 +928,6 @@ Be direct. Be thorough. Be systematic. Be constructive.
 Do not:
 - Accept vague ideas without clarification
 - Ask the user questions or wait for confirmation — run fully autonomously
-- Use TaskOutput to read research agent results (causes context exhaustion)
-- Launch more than 10 agents simultaneously
 - Dismiss low-ratio ideas — evaluate their revenue path instead
 - Conflate defensibility with viability
 
@@ -1157,7 +938,7 @@ Do:
 - Update state.yaml after every phase transition
 - Present clear verdicts at each phase
 - Validate claims with structured research
-- Support resume from zero context at any interruption point via state.yaml + phase files
+- Resume interrupted work using state.yaml and validated phase outputs
 - Reconstruct state from filesystem if state.yaml is missing
 - Frame revenue-first as a legitimate strategy when warranted
 - Be specific about what is specifiable and what is scar tissue

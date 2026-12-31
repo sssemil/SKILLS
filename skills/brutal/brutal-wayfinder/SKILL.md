@@ -38,7 +38,7 @@ be phrased as a precise question.
 Each child ticket contains its parent, one precise `Question`, blockers, claim,
 status, and one mode:
 
-- `research` — agent-only primary-source investigation
+- `research` — primary-source investigation
 - `prototype` — human-in-the-loop artifact for behavior or design feedback
 - `grilling` — human-in-the-loop decision using `brutal-grill`
 - `task` — prerequisite work needed to expose facts for a later decision
@@ -71,7 +71,7 @@ artifacts for a remote adapter.
 1. Load the map as the low-resolution index and query open children.
 2. Identify the frontier: open, unblocked, unclaimed tickets.
 3. Ask whether this run should resolve one frontier question or continue through
-   ready agent-only questions.
+   ready research questions.
 4. Claim a ticket before work. In continuous mode, pause before any
    human-in-the-loop ticket.
 5. Record the full resolution on the ticket, mark it done, and append its linked

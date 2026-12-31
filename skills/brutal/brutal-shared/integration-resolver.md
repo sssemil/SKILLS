@@ -25,9 +25,6 @@ integrations:
   code_host: github
   work_store: jira
 
-execution:
-  worker_runtime: tmux
-
 providers:
   jira:
     site: example.atlassian.net
@@ -45,22 +42,6 @@ Provider-specific values may appear under `providers.<name>`, legacy top-level
 sections, or clear Markdown prose. The Markdown body may also contain workflow
 notes, verification commands, linked documentation, and a complete custom
 adapter definition.
-
-## Worker Runtime
-
-For `$brutal-swarm`, resolve `execution.worker_runtime` independently of the
-integration roles. Accept exactly `tmux` or `subagent`, defaulting to `tmux`
-when the field is absent. Reject other values instead of guessing or silently
-falling back.
-
-- `tmux`: launch one independent Codex CLI process per task in a retained tmux
-  session.
-- `subagent`: use the invoking Codex session's native collaboration workers.
-
-Validate the selected runtime before provisioning worktrees or claiming tasks.
-The `tmux` runtime requires both `tmux` and `codex`; missing executables are a
-hard pre-claim error. Do not weaken or replace the user's Codex model, sandbox,
-approval, or profile configuration.
 
 ## Deterministic Resolution
 
@@ -109,13 +90,12 @@ Before workflow mutation, retain a normalized result containing:
 - staging strategy and relationship fallbacks
 - validated tool/credential availability
 - adapter-specific safety constraints
-- resolved worker runtime when the invoking skill is `$brutal-swarm`
 
 For a local work store, also retain its canonical absolute root. Resolve a
 relative `providers.local.root` against the primary worktree returned by
-`git worktree list --porcelain`, not against a linked worker checkout. Stop on
-an ambiguous primary worktree. Pass the retained root to managed workers and
-nested Brutal skills instead of resolving the relative path again.
+`git worktree list --porcelain`. Stop on an ambiguous primary worktree.
+Reuse the retained absolute root throughout the session, including after
+changing checkout or applying another Brutal skill.
 
 Load `support/contracts.md`, then the selected provider module. Stop if a
 required operation or identity cannot be proven.
