@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compose — How your devices work together</title>
+  <style>
+    :root { --canvas-bg: #f8f9fb; --grid-minor: #eceff4; --grid-major: #dfe4ec; --ink: #1e293b; --ink-strong: #0f172a; --ink-soft: #475569; --ink-muted: #64748b; --frame-bg: rgba(255, 255, 255, 0.60); --frame-border: #cbd5e1; --box-white: #ffffff; --box-blue: #dbeafe; --box-blue-bd: #2563eb; --box-purple: #ede9fe; --box-purple-bd: #7850ad; --box-green: #dcfce7; --box-green-bd: #19815b; --box-yellow: #fef9c3; --box-yellow-bd: #ca8a04; --box-cyan: #cffafe; --box-cyan-bd: #0891b2; --box-amber: #ffedd5; --box-amber-bd: #ea580c; --sticky-yellow: #fef08a; --sticky-lime: #bef264; --sticky-coral: #fda4af; --sticky-cyan: #a5f3fc; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background-color: var(--canvas-bg); color: var(--ink); font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+    /* Miro Light Graph-Paper Viewport */
+    #viewport { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; cursor: grab; background-color: var(--canvas-bg); background-image: linear-gradient(to right, var(--grid-major) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px), linear-gradient(to right, var(--grid-minor) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px); background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px; }
+    #viewport.panning { cursor: grabbing; }
+    #board { position: absolute; top: 0; left: 0; width: 3200px; height: 2100px; transform-origin: 0 0; will-change: transform; }
+    /* Board Title Strip (Miro top-left pill) */
+    .board-header { position: absolute; left: 40px; top: 28px; display: inline-flex; align-items: center; gap: 14px; background: #ffffff; border: 1.6px solid #cbd5e1; border-radius: 12px; padding: 10px 18px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05); z-index: 5; }
+    .board-title { font-size: 18px; font-weight: 800; color: var(--ink-strong); letter-spacing: -0.02em; }
+    .board-tag { font-size: 12.5px; font-weight: 700; color: #334155; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 999px; padding: 4px 12px; }
+    .board-hint { font-size: 12.5px; font-weight: 500; color: var(--ink-muted); }
+    /* Miro Framed Zones */
+    .zone-frame { position: absolute; background: var(--frame-bg); border: 1.6px solid var(--frame-border); border-radius: 18px; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.025); z-index: 1; }
+    .zone-frame.dashed { border-style: dashed; background: rgba(255, 255, 255, 0.50); }
+    .zone-label { position: absolute; top: -15px; left: 20px; background: #ffffff; border: 1.5px solid #94a3b8; border-radius: 8px; padding: 3px 12px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.04em; color: var(--ink-strong); text-transform: uppercase; white-space: nowrap; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05); }
+    .zone-label .zone-sub { text-transform: none; font-weight: 600; letter-spacing: 0; color: #475569; margin-left: 6px; }
+    /* SVG Wire Layer */
+    #wires-svg { position: absolute; inset: 0; width: 3200px; height: 2100px; pointer-events: none; z-index: 12; overflow: visible; }
+    .wire-path { fill: none; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.16s ease, stroke-width 0.16s ease; }
+    .wire-path.hero { stroke-width: 2.5; }
+    .wire-path.dashed { stroke-dasharray: 7 5; }
+    .wire-label-group { transition: opacity 0.16s ease; }
+    .wire-label-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2; rx: 6; ry: 6; }
+    .wire-label-text { font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11.6px; font-weight: 700; fill: #0f172a; text-anchor: middle; dominant-baseline: central; }
+    /* Draggable Whiteboard Items */
+    .wb-item { position: absolute; z-index: 8; cursor: grab; transition: box-shadow 0.15s ease, opacity 0.16s ease; }
+    .wb-item:active { cursor: grabbing; }
+    .wb-item.dragging { z-index: 30; }
+    .wb-item.selected { z-index: 25; }
+    body.has-selection .wb-item:not(.highlighted) { opacity: 0.34; }
+    body.has-selection .wire-path:not(.highlighted),
+    body.has-selection .wire-label-group:not(.highlighted) { opacity: 0.14; }
+    body.has-selection .wire-path.highlighted { stroke-width: 3.3; }
+    /* Uniform 1.6px Rounded Miro Boxes (ZERO side-accent bars!) */
+    .miro-hud { position: fixed; right: 22px; bottom: 22px; z-index: 100; display: inline-flex; align-items: center; gap: 2px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 5px 8px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.10); }
+    .hud-btn { appearance: none; border: none; background: transparent; color: #1e293b; font-family: inherit; font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; transition: background 0.12s ease; }
+    .hud-btn:hover { background: #f1f5f9; }
+    .hud-zoom-readout { min-width: 52px; text-align: center; font-size: 12.5px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .hud-sep { width: 1px; height: 16px; background: #e2e8f0; margin: 0 2px; }
+    #viewport { touch-action: none }
+    /* Working board: shared neutral ink, color for annotations and paths. */
+    :root {--canvas-bg:#f4f4f4;--grid-minor:#eeeeee;--grid-major:#e2e2e2;--ink:#252525;--ink-strong:#202020}
+    .board-header,.zone-label,.board-tag,.box-badge {background:none;border:none;box-shadow:none;padding:0;border-radius:0}
+    .board-title {font-size:25px;font-weight:600}
+    .board-tag,.board-hint {font-size:16px;font-weight:400}
+    .zone-frame {border:2px solid #808080;border-radius:3px;box-shadow:none;background:white}
+    .zone-label {top:13px;left:20px;font-size:18px;letter-spacing:0}
+    .zone-frame {padding:19px 26px;border-radius:4px}
+    .zone-frame strong {font-size:25px}
+    .zone-frame span {display:block;font-size:18px;margin-top:5px;color:#4a5058}
+    .wb-item {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;text-align:center;color:#21242a;font-size:18px;line-height:1.25}
+    .wb-item strong {font-size:21px;font-weight:600}
+    .service,.speech,.store {background:white;border:2px solid #40444a;border-radius:8px}
+    .service {padding:6px}
+    .store {border-radius:50% / 16%;padding-top:16px;border-color:#318956}
+    .store::before {content:"";position:absolute;top:-1px;left:-1px;right:-1px;height:26%;border:2px solid #318956;border-radius:50%;background:#f6fff6}
+    .note,.speech {padding:14px 17px;font-size:19px}
+    .note {box-shadow:0 7px 12px #0001}
+    .yellow {background:#fff1ab}.coral {background:#ffaba7}.cyan {background:#9ce7df}.lime {background:#c9ef88}
+    .diamond::before,.diamond::after {content:"";position:absolute;inset:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:#52472d;z-index:-2}
+    .diamond::after {inset:2px 4px;background:#fff9de;z-index:-1}
+    .speech {border-radius:22px}
+    .speech::before {content:"";position:absolute;left:-12px;top:44%;width:22px;height:22px;background:white;border:solid #444;border-width:0 0 1.6px 1.6px;transform:rotate(45deg)}
+    .wire-path {stroke-width:2.3}
+    .wire-label-bg {stroke:none;fill:#f6f6f6}
+    .wire-label-text {font-size:17px;font-weight:500}
+    #jump {position:fixed;left:12px;bottom:12px;z-index:110;padding:10px;background:white;border:1px solid #bbb;border-radius:9px;font-size:14px;color:#222}
+    @media(max-width:600px){#jump{top:8px;bottom:auto;max-width:90%}}
+    .wb-item.selected {outline:3px solid #3878ab;outline-offset:4px}
+    .miro-hud {max-width:calc(100% - 16px);right:8px;bottom:8px}
+    .wb-item:focus-visible {outline:4px solid #2563eb}
+    #info {position:fixed;top:12px;right:12px;margin-left:12px;width:min(365px,calc(100% - 24px));padding:16px;background:white;border:1px solid #aaa;box-shadow:0 4px 18px #0002;z-index:120;border-radius:9px;font:15px/1.45 system-ui;color:#222;max-height:42%;overflow:auto}
+    #info p {margin-top:6px}
+    #info button {float:right;background:none;border:0;font-size:22px;cursor:pointer;padding:0 4px;color:inherit}
+    @media(max-width:760px){#info{top:auto;bottom:66px}}
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <div id="board">
+      <!-- Board title -->
+      <div class="board-header">
+        <span class="board-title">Compose — How your devices work together</span>
+        <span class="board-tag">Microkernel design · v2.9</span>
+        <span class="board-hint">Drag background to pan · Scroll or double-tap to zoom · Click for details</span>
+      </div>
+      <svg id="wires-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#475569" />
+          </marker>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#3f4142" />
+          </marker>
+          <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#0891b2" />
+          </marker>
+          <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#19815b" />
+          </marker>
+          <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#7850ad" />
+          </marker>
+          <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#ea580c" />
+          </marker>
+        </defs>
+        <g id="wires-paths"></g>
+        <g id="wires-labels"></g>
+      </svg>
+    </div>
+  </div>
+  <!-- Miro Bottom-Right Floating Zoom Pill -->
+  <div class="miro-hud" role="toolbar" aria-label="Board zoom controls">
+    <button class="hud-btn" id="btn-zoom-out" title="Zoom out">−</button>
+    <span class="hud-zoom-readout" id="zoom-readout">100%</span>
+    <button class="hud-btn" id="btn-zoom-in" title="Zoom in">+</button>
+    <span class="hud-sep"></span>
+    <button class="hud-btn" id="btn-fit" title="Fit board to screen">Fit</button>
+    <button class="hud-btn" id="btn-reset" title="Reset dragged cards and fit">Reset</button>
+  </div>
+  <aside id="info" hidden aria-live="polite"><button aria-label="Close details">×</button><b></b><p></p></aside>
+  <select id="jump" aria-label="Zoom to an area">
+    <option value="">Explore the board</option><option value="phone">01 · Phone</option>
+    <option value="mesh">Direct or relay?</option><option value="desktop">02 · Laptop</option>
+    <option value="sync">03 · Mail sync</option><option value="cloud">04 · Cloud</option>
+    <option value="approval">05 · Sending mail</option><option value="dispatch">Approval and retries</option><option value="uncertain">Unconfirmed delivery</option>
+  </select>
+  <script>
+    (function () {
+      const BOARD_W = 3200;
+      const BOARD_H = 2100;
+      const MIN_SCALE = 0.08;
+      const MAX_SCALE = 2.4;
+      const viewport = document.getElementById('viewport');
+      const board = document.getElementById('board');
+      const wiresPathsG = document.getElementById('wires-paths');
+      const wiresLabelsG = document.getElementById('wires-labels');
+      const zoomReadout = document.getElementById('zoom-readout');
+      let scale = 1;
+      let panX = 0;
+      let panY = 0;
+      let selectedId = null;
+      // Positions are in board coordinates. Each section is a camera destination.
+      const areas = new Map();
+      function place(id,kind,x,y,w,h,title,detail=''){
+        const el=document.createElement('div');
+        el.id=id;
+        el.className=kind==='region'?'zone-frame':'wb-item '+kind;
+        el.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+        const heading=document.createElement('strong');
+        heading.textContent=title;
+        el.append(heading);
+        if(detail){
+          const body=document.createElement('span');
+          body.textContent=detail;
+          el.append(body);
+        }
+        if(kind==='region') areas.set(id,{x,y,w,h});
+        else el.tabIndex=0;
+        board.append(el);
+      }
+      const box=(id,x,y,name,detail='',w=260,h=88)=>place(id,'service',x,y,w,h,name,detail);
+      const db=(id,x,y,name,detail)=>place(id,'store',x,y,230,112,name,detail);
+      const note=(id,color,x,y,w,h,name,detail)=>place(id,'note '+color,x,y,w,h,name,detail);
+      const frame=(id,x,y,w,h,name,detail)=>place(id,'region',x,y,w,h,name,detail);
+      frame('phone',45,140,945,630,'01   Your phone','L3 apps → L0 shared rules → L1 router');
+      box('mail',90,245,'Mail','Open Maya’s message',220);
+      box('chat',90,405,'AI thread','Ask for a draft',220);
+      box('plugins',90,565,'Other modules','Calendar · CRM · Tasks',220);
+      box('shell',420,405,'Shared shell','Desktop · mobile · web',225);
+      box('core',735,405,'Rust kernel','Check role + scope',215);
+      db('cache',410,587,'kernel.db','Saved threads + mail');
+      box('router',735,590,'KernelRouter','Find a capable peer',215,106);
+      note('request','yellow',395,233,510,118,'On the train','“Check the Q4 figures in the slides on my laptop and draft a reply to Maya.”');
+
+      frame('desktop',1930,140,1225,630,'02   Your laptop','A paired host can use its own files, tools and local credentials.');
+      box('host',1980,405,'Host runtime','Verify the incoming call');
+      box('catalog',2370,405,'Tool catalog','Filter by permissions');
+      box('file',2780,405,'File access','Read the allowed slides',300);
+      db('slides',2815,236,'Local files','Q4 deck');
+      box('mask',2370,606,'Privacy filter','Mask sensitive fields');
+      box('agent',2780,606,'Agent turn','Draft a reply for review',300);
+      db('ledger',1995,237,'Request ledger','Detect repeated calls');
+      note('secret','cyan',1980,565,270,157,'Stays on the laptop','The file reader uses local access. The phone doesn’t need the laptop’s credentials.');
+
+      place('choice','diamond',1195,333,355,196,'Can we connect','directly?');
+      box('direct',1590,205,'Direct link','LAN or internet P2P',250);
+      box('relay',1590,590,'Relay transport','compose-v2 · WebSocket',250);
+      note('sleep','coral',1080,566,365,142,'What if the laptop is asleep?','A relay can carry a request. It can’t read a file on a sleeping computer.');
+      note('handoff','lime',1100,150,370,112,'Wi-Fi drops on the train','Resume the same turn on 5G within 30 seconds.');
+
+      frame('sync',45,900,1395,510,'03   Mail on two devices','The same message can arrive twice. The inbox should show it once.');
+      box('imap',90,1105,'Mail provider','IMAP',210);
+      box('mobilemail',435,1010,'Phone','Direct mail enabled',240);
+      box('pcmail',435,1210,'Laptop','Direct mail enabled',240);
+      box('merge',820,1105,'Match the message','Mailbox + email ID',250);
+      db('inbox',1160,1090,'Local inbox','Message + labels');
+      note('labels','yellow',798,1260,580,107,'“Inbox” and “All Mail”','Keep the labels together on one message. Each device can sync without fetching mail itself.');
+
+      frame('cloud',1560,900,1595,510,'04   Optional cloud services','The relay carries traffic. Running an agent in the cloud is a separate choice.');
+      box('gateway',1610,1010,'Gateway','Authenticate the device',265);
+      box('personal',2000,1010,'UserRelayDO','Personal socket + sync',260);
+      box('org',2400,1010,'OrgSpaceDO','Team events + leases',250);
+      db('blobs',2830,998,'R2 objects','Encrypted blobs');
+      box('turn',2000,1230,'TurnRunnerDO','Run a detached turn',260);
+      box('credits',2400,1230,'CreditLedgerDO','Reserve and settle usage',250);
+      note('custody','cyan',2755,1180,345,183,'Who can unlock a space?','Cloud-managed accounts use a vault. Self-managed accounts keep recovery on their devices.');
+      note('offline','yellow',1610,1185,275,175,'No cloud account?','Local work and direct pairing still work. Cloud relay and hosted turns are optional.');
+
+      frame('approval',45,1535,3110,485,'05   What happens when you press Send?','The agent proposes a reply. Only an authorized person can approve it. The state names below come from the proposed protocol.');
+      box('pending',95,1655,'Pending','Review the draft',235);
+      box('dismiss',95,1860,'Dismissed','Nothing is sent',235);
+      box('executing',580,1655,'Executing','Claim once · verify role',265);
+      box('queued',580,1860,'QueuedForPeer','Wait for the mail host',265);
+      box('failed',1100,1860,'Failed','Show the error',240);
+      place('result','diamond',1070,1615,300,168,'Send result?');
+      box('approved',1660,1655,'Approved','Record the action',270);
+      box('ambiguous',1660,1860,'Ambiguous','Delivery unconfirmed',270);
+      place('review','speech',2190,1780,410,172,'Did Maya get the email?','Check Sent. Mark it sent, explicitly resend with a new key, or dismiss it.');
+      note('retry','coral',2720,1660,360,255,'Why stop here?','If the connection drops after sending, the mail server may already have accepted the message. Automatically retrying could send Maya two copies.');
+      note('retrykey','lime',2160,1625,470,108,'Same action, same key','Reconnecting to a queued job reuses its original request key.');
+      // Record initial element positions for Reset
+      const items = Array.from(document.querySelectorAll('.wb-item'));
+      const initialPositions = new Map();
+      items.forEach((el) => {
+        initialPositions.set(el.id, {
+          left: parseFloat(el.style.left) || 0,
+          top: parseFloat(el.style.top) || 0
+        });
+      });
+      function getBox(id) {
+        const el = document.getElementById(id);
+        const x = parseFloat(el.style.left) || 0;
+        const y = parseFloat(el.style.top) || 0;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, r: x + w, b: y + h };
+      }
+      // Rounded orthogonal path builder
+      function orthoPath(pts, radius = 16) {
+        if (pts.length < 2) return '';
+        let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const [x0, y0] = pts[i - 1];
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          const dx1 = x1 - x0, dy1 = y1 - y0;
+          const dx2 = x2 - x1, dy2 = y2 - y1;
+          const len1 = Math.hypot(dx1, dy1);
+          const len2 = Math.hypot(dx2, dy2);
+          if (len1 < 1 || len2 < 1) {
+            d += ` L ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+            continue;
+          }
+          const r = Math.min(radius, len1 / 2, len2 / 2);
+          const sx = x1 - (dx1 / len1) * r;
+          const sy = y1 - (dy1 / len1) * r;
+          const ex = x1 + (dx2 / len2) * r;
+          const ey = y1 + (dy2 / len2) * r;
+          d += ` L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${x1.toFixed(1)} ${y1.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+        }
+        const last = pts[pts.length - 1];
+        d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+        return d;
+      }
+      const colors=new Map([['blue','#3f4142'],['green','#19815b'],['purple','#7850ad'],['orange','#c05223']]);
+      const WIRES=[];
+      function edge(from,to,text,ports='rl',color='blue',via=null,segment=0,dashed=false) {
+        const port=(b,side)=>({l:[b.x,b.cy],r:[b.r,b.cy],t:[b.cx,b.y],b:[b.cx,b.b]})[side];
+        WIRES.push({id:from+'-'+to,from,to,color:colors.get(color),markerEnd:'arr-'+color,dashed,
+          build(a,b){
+            const start=port(a,ports[0]),end=port(b,ports[1]);
+            const pts=[start,...(via?via(start,end):[]),end];
+            const p=pts[segment],q=pts[segment+1];
+            return {d:orthoPath(pts,10),label:text?{text,x:(p[0]+q[0])/2,y:(p[1]+q[1])/2}:null};
+          }});
+      }
+      const across=x=>(a,b)=>[[x,a[1]],[x,b[1]]];
+      const along=y=>(a,b)=>[[a[0],y],[b[0],y]];
+      edge('mail','shell','','rl','blue',across(365));
+      edge('plugins','shell','','rl','blue',across(365));
+      edge('chat','shell','ask');
+      edge('shell','core','call');
+      edge('shell','cache','load thread','bt');
+      edge('core','router','KernelCall','bt');
+      edge('router','choice','remote file','rl','blue',across(1030),1);
+      edge('choice','direct','yes','rl','green',across(1566),1);
+      edge('choice','relay','no','rl','purple',across(1566),1,true);
+      edge('direct','host','P2P','rl','green',across(1890),1);
+      edge('relay','host','relay','rl','purple',across(1890),1,true);
+      edge('host','ledger','deduplicate','tb');
+      edge('host','catalog','authorize');
+      edge('catalog','file','read slides');
+      edge('file','slides','read','tb');
+      edge('catalog','mask','tool result','bt');
+      edge('mask','agent','safe context','rl','green');
+      edge('agent','chat','Draft returns to the conversation for review','bl','green',
+        (a,b)=>[[a[0],826],[18,826],[18,b[1]]],1);
+      edge('relay','gateway','WSS','bl','purple',(a,b)=>[[a[0],860],[1500,860],[1500,b[1]]],2,true);
+      edge('gateway','personal','session');
+      edge('personal','org','team call');
+      edge('org','blobs','store blobs');
+      edge('personal','turn','start cloud turn','bt','purple',null,0,true);
+      edge('turn','credits','usage');
+      edge('imap','mobilemail','','rl','blue',across(360));
+      edge('imap','pcmail','','rl','blue',across(360));
+      edge('mobilemail','merge','sync','rl','green',across(745),0);
+      edge('pcmail','merge','sync','rl','green',across(745),0);
+      edge('merge','inbox','save');
+      edge('pending','dismiss','dismiss','bt');
+      edge('pending','executing','approve');
+      edge('executing','result','dispatch');
+      edge('executing','queued','host offline','bt','purple',null,0,true);
+      edge('queued','executing','reconnect','ll','green',across(442),1);
+      edge('queued','failed','24 h elapsed','rl','orange');
+      edge('result','approved','confirmed','rl','green');
+      edge('result','failed','pre-send error','bt','orange');
+      edge('result','ambiguous','lost receipt','rl','orange',across(1510),1,true);
+      edge('ambiguous','review','ask the sender','rl','orange',across(2060),0);
+      function renderWires() {
+        wiresPathsG.innerHTML = '';
+        wiresLabelsG.innerHTML = '';
+        const ns = 'http://www.w3.org/2000/svg';
+        WIRES.forEach((w) => {
+          const boxA = getBox(w.from);
+          const boxB = getBox(w.to);
+          const { d, label } = w.build(boxA, boxB);
+          const path = document.createElementNS(ns, 'path');
+          path.setAttribute('d', d);
+          path.setAttribute('stroke', w.color);
+          path.setAttribute(
+            'class',
+            'wire-path' + (w.dashed ? ' dashed' : '') + (w.hero ? ' hero' : '')
+          );
+          path.dataset.wireId = w.id;
+          path.dataset.from = w.from;
+          path.dataset.to = w.to;
+          if (w.markerStart) path.setAttribute('marker-start', `url(#${w.markerStart})`);
+          if (w.markerEnd) path.setAttribute('marker-end', `url(#${w.markerEnd})`);
+          wiresPathsG.appendChild(path);
+          if (label) {
+            const g = document.createElementNS(ns, 'g');
+            g.setAttribute('class', 'wire-label-group');
+            g.dataset.wireId = w.id;
+            g.dataset.from = w.from;
+            g.dataset.to = w.to;
+            const rect = document.createElementNS(ns, 'rect');
+            rect.setAttribute('class', 'wire-label-bg');
+            const txt = document.createElementNS(ns, 'text');
+            txt.setAttribute('class', 'wire-label-text');
+            txt.setAttribute('x', label.x.toFixed(1));
+            txt.setAttribute('y', label.y.toFixed(1));
+            txt.textContent = label.text;
+            g.appendChild(rect);
+            g.appendChild(txt);
+            wiresLabelsG.appendChild(g);
+            const measuredW = txt.getComputedTextLength ? txt.getComputedTextLength() : label.text.length * 7;
+            const boxW = measuredW + 16;
+            const boxH = 22;
+            rect.setAttribute('x', (label.x - boxW / 2).toFixed(1));
+            rect.setAttribute('y', (label.y - boxH / 2).toFixed(1));
+            rect.setAttribute('width', boxW.toFixed(1));
+            rect.setAttribute('height', boxH);
+          }
+        });
+        applyHighlightClasses();
+      }
+      const explanations=new Map([
+        ['core','§2.4 · A KernelCall names the space, capability and method. The kernel checks the authenticated identity and permissions. It has no direct access to files or sockets.'],
+        ['shell','§6.1 · Mail and other modules share one UI protocol. A plugin can reference a proposal by ID. The host loads the real approval card and owns the decision.'],
+        ['router','§3.2 · First check whether this device can do the work. Filter peers by capability, access and load. A faster connection cannot give another machine access to the laptop’s files.'],
+        ['choice','§3.2 · A failed handshake can switch transports after 2.5 seconds. Once a command has left the device, retrying depends on whether the receiver can detect a duplicate.'],
+        ['ledger','§3.2 · The host tracks the space, capability, method and request key together. Reusing a key with different parameters is a conflict.'],
+        ['direct','§3.3 · Paired devices use /compose/kernel/1 over libp2p. The matching control channel carries cancellation and stream control.'],
+        ['relay','§3.3 · The relay carries the same call over /api/sync/relay. Moving the connection to the cloud does not move the file reader there.'],
+        ['host','§4.1 · Eight driver interfaces isolate storage, secrets, transport, processes, mail and calendar, windows, telemetry and updates from the shared kernel.'],
+        ['catalog','§5.2 · Built-in tools, plugin actions and MCP tools share a catalog. Each agent sees only the subset its session can use.'],
+        ['mask','§5.4 · Restricted fields are removed before search and sorting. The privacy filter masks sensitive values before model calls.'],
+        ['agent','§5.1 · Reconnect with agent.turn.attach and the last sequence number. The executor can replay up to 512 chunks or 2 MiB. If those are gone, request a catch-up snapshot.'],
+        ['merge','§4.1 · Mailbox identity stays stable across devices. Duplicate Message-ID values need a collision suffix. Labels merge separately so moving a message does not create another copy.'],
+        ['personal','§2.6 · One user relay owns the WebSocket. It forwards team traffic with verified organization membership to the matching OrgSpaceDO.'],
+        ['org','§2.6 · The organization owns its graph, proposals, encrypted changes and runtime leases. A personal account deletion must not strand team data.'],
+        ['turn','§5.1 · A hosted turn runs independently of the browser. A durable alarm supervises its lease and timeout. Reopening a browser attaches to the existing turn.'],
+        ['pending','§5.3 · The agent can propose a reply. The host verifies the person’s role and claims the pending action atomically so two taps cannot both start it.'],
+        ['queued','§5.3 · When the host announces itself again, the queue reuses the original key. A queued action expires after 24 hours.'],
+        ['failed','§5.3 · A known failure before delivery can return to Pending on explicit retry. Losing the receipt after the send is a different case.'],
+        ['ambiguous','§5.3 · A non-repeatable send may already have succeeded. The person can mark it sent, dismiss it or deliberately resend with a new key.'],
+      ]);
+      const info=document.getElementById('info');
+      function describeSelection(){
+        const el=document.getElementById(selectedId);
+        info.hidden=!el;
+        if(!el)return;
+        info.querySelector('b').textContent=el.querySelector('strong').textContent;
+        info.querySelector('p').textContent=explanations.get(selectedId)||el.querySelector('span')?.textContent;
+        info.style.left=el.getBoundingClientRect().left>window.innerWidth/2&&window.innerWidth>760?'0':'auto';
+      }
+      function clearSelection(){selectedId=null;applyHighlightClasses()}
+      info.querySelector('button').onclick=clearSelection;
+      document.addEventListener('keydown',e=>{if(e.key==='Escape')clearSelection()});
+      function applyHighlightClasses() {
+        describeSelection();
+        document.body.classList.toggle('has-selection', Boolean(selectedId));
+        const connectedNodes = new Set();
+        if (selectedId) connectedNodes.add(selectedId);
+        document.querySelectorAll('.wire-path').forEach((p) => {
+          const hit = selectedId && (p.dataset.from === selectedId || p.dataset.to === selectedId);
+          p.classList.toggle('highlighted', Boolean(hit));
+          if (hit) {
+            connectedNodes.add(p.dataset.from);
+            connectedNodes.add(p.dataset.to);
+          }
+        });
+        document.querySelectorAll('.wire-label-group').forEach((g) => {
+          const hit = selectedId && (g.dataset.from === selectedId || g.dataset.to === selectedId);
+          g.classList.toggle('highlighted', Boolean(hit));
+        });
+        items.forEach((el) => {
+          el.classList.toggle('selected', el.id === selectedId);
+          el.classList.toggle('highlighted', connectedNodes.has(el.id));
+        });
+      }
+      // Camera transform + dynamic Miro grid scaling
+      function applyTransform() {
+        board.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+        const minor = 24 * scale;
+        const major = 120 * scale;
+        viewport.style.backgroundSize =
+          `${major}px ${major}px, ${major}px ${major}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
+        viewport.style.backgroundPosition =
+          `${panX}px ${panY}px, ${panX}px ${panY}px, ${panX}px ${panY}px, ${panX}px ${panY}px`;
+        zoomReadout.textContent = `${Math.round(scale * 100)}%`;
+      }
+      areas.set('mesh',{x:1000,y:110,w:920,h:650});
+      areas.set('dispatch',{x:40,y:1525,w:1430,h:520});
+      areas.set('uncertain',{x:1450,y:1575,w:1700,h:455});
+      const jump=document.getElementById('jump');
+      jump.onchange=()=>{
+        const area=areas.get(jump.value);
+        if(!area) return fitBoard();
+        selectedId=null;
+        applyHighlightClasses();
+        const w=window.innerWidth,h=window.innerHeight;
+        scale=Math.min(MAX_SCALE,(w-28)/area.w,(h-125)/area.h);
+        panX=w/2-(area.x+area.w/2)*scale;
+        panY=h/2-(w>600?18:0)-(area.y+area.h/2)*scale;
+        applyTransform();
+      };
+      function fitBoard() {
+        clearSelection();
+        jump.value='';
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const pad = 20;
+        const sx = (vw - pad * 2) / BOARD_W;
+        const sy = (vh - 120) / BOARD_H;
+        scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(sx, sy)));
+        panX = (vw - BOARD_W * scale) / 2;
+        panY = (vh - BOARD_H * scale) / 2 - 25;
+        applyTransform();
+      }
+      function zoomAt(factor, cx, cy) {
+        const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor));
+        const ratio = next / scale;
+        panX = cx - (cx - panX) * ratio;
+        panY = cy - (cy - panY) * ratio;
+        scale = next;
+        applyTransform();
+      }
+      // Background Panning
+      let isPanning = false;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panMoved = false;
+      viewport.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.target.closest('.wb-item') || e.target.closest('.miro-hud')) return;
+        isPanning = true;
+        panMoved = false;
+        panStartX = e.clientX - panX;
+        panStartY = e.clientY - panY;
+        viewport.classList.add('panning');
+        viewport.setPointerCapture(e.pointerId);
+      });
+      viewport.addEventListener('pointermove', (e) => {
+        if (!isPanning) return;
+        const nx = e.clientX - panStartX;
+        const ny = e.clientY - panStartY;
+        if (Math.hypot(nx - panX, ny - panY) > 3) panMoved = true;
+        panX = nx;
+        panY = ny;
+        applyTransform();
+      });
+      viewport.addEventListener('pointerup', () => {
+        if (!isPanning) return;
+        isPanning = false;
+        viewport.classList.remove('panning');
+        if (!panMoved) {
+          selectedId = null;
+          applyHighlightClasses();
+        }
+      });
+      viewport.addEventListener('pointercancel',()=>{isPanning=false;viewport.classList.remove('panning')});
+      // Zoom around a touch point without requiring a mouse wheel.
+      let lastTap;
+      viewport.addEventListener('pointerup', e => {
+        if (e.pointerType !== 'touch' || !e.isPrimary) return;
+        if (lastTap && e.timeStamp-lastTap.timeStamp<350 &&
+            Math.hypot(e.clientX-lastTap.clientX,e.clientY-lastTap.clientY)<28) {
+          const bounds=viewport.getBoundingClientRect();
+          zoomAt(2,e.clientX-bounds.left,e.clientY-bounds.top);
+          lastTap=null;
+        } else lastTap=e;
+      });
+      // Wheel Zoom around Cursor
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+        const bounds=viewport.getBoundingClientRect();
+        zoomAt(factor, e.clientX-bounds.left, e.clientY-bounds.top);
+      }, { passive: false });
+      // Draggable Boxes & Sticky Notes + Click-to-Trace
+      items.forEach((el) => {
+        el.addEventListener('keydown', e => {
+          if(e.key==='Enter'||e.key===' ') {
+            e.preventDefault();
+            selectedId=selectedId===el.id?null:el.id;
+            applyHighlightClasses();
+          }
+        });
+        let dragging = false;
+        let moved = false;
+        let startClientX = 0;
+        let startClientY = 0;
+        let startLeft = 0;
+        let startTop = 0;
+        el.addEventListener('pointerdown', (e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          e.stopPropagation();
+          dragging = true;
+          moved = false;
+          startClientX = e.clientX;
+          startClientY = e.clientY;
+          startLeft = parseFloat(el.style.left) || 0;
+          startTop = parseFloat(el.style.top) || 0;
+          el.classList.add('dragging');
+          el.setPointerCapture(e.pointerId);
+        });
+        el.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const dx = (e.clientX - startClientX) / scale;
+          const dy = (e.clientY - startClientY) / scale;
+          if (!moved && Math.hypot(dx,dy)*scale < 5) return;
+          moved=true;
+          el.style.left = `${Math.round(startLeft + dx)}px`;
+          el.style.top = `${Math.round(startTop + dy)}px`;
+          renderWires();
+        });
+        el.addEventListener('pointercancel',()=>{dragging=false;el.classList.remove('dragging')});
+        el.addEventListener('pointerup', () => {
+          if (!dragging) return;
+          dragging = false;
+          el.classList.remove('dragging');
+          if (!moved) {
+            selectedId = selectedId === el.id ? null : el.id;
+            applyHighlightClasses();
+          }
+        });
+      });
+      // Floating Miro HUD buttons
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        zoomAt(1.18, window.innerWidth / 2, window.innerHeight / 2);
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        zoomAt(1 / 1.18, window.innerWidth / 2, window.innerHeight / 2);
+      });
+      document.getElementById('btn-fit').addEventListener('click', fitBoard);
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        items.forEach((el) => {
+          const pos = initialPositions.get(el.id);
+          if (pos) {
+            el.style.left = `${pos.left}px`;
+            el.style.top = `${pos.top}px`;
+          }
+        });
+        selectedId = null;
+        renderWires();
+        fitBoard();
+      });
+      window.addEventListener('resize', fitBoard);
+      // Initial render & fit
+      renderWires();
+      fitBoard();
+    })();
+  </script>
+</body>
+</html>

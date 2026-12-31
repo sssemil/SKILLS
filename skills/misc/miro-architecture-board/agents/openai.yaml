@@ -1,0 +1,4 @@
+interface:
+  display_name: "Miro Architecture Board"
+  short_description: "Draw interactive offline system maps with labeled flows"
+  default_prompt: "Use $miro-architecture-board to map this system in a standalone HTML whiteboard."

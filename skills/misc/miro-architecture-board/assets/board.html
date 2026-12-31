@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo Export Service — Architecture Map</title>
+  <style>
+    :root { --canvas-bg: #f4f4f4; --grid-minor: #eeeeee; --grid-major: #e2e2e2; --ink: #252525; --ink-strong: #1a1a1a; --ink-muted: #52525b; --frame-border: #808080; --node-stroke: #333333; --sticky-yellow: #fff1a7; --sticky-cyan: #91e5dc; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background-color: var(--canvas-bg); color: var(--ink); font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+    /* Miro Light Graph-Paper Viewport */
+    #viewport { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; cursor: grab; touch-action: none; background-color: var(--canvas-bg); background-image: linear-gradient(to right, var(--grid-major) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px), linear-gradient(to right, var(--grid-minor) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px); background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px; }
+    #viewport.panning { cursor: grabbing; }
+    #board { position: absolute; top: 0; left: 0; width: 2440px; height: 1100px; transform-origin: 0 0; will-change: transform; }
+    /* Working-board header */
+    .board-header { position: absolute; left: 48px; top: 26px; display: inline-flex; align-items: baseline; gap: 16px; z-index: 5; white-space: nowrap; }
+    .board-title { font-size: 25px; font-weight: 650; color: var(--ink-strong); letter-spacing: -0.02em; }
+    .board-tag { font-size: 16px; font-weight: 500; color: #3f3f46; }
+    .board-hint { font-size: 15px; font-weight: 400; color: var(--ink-muted); }
+    /* Framed zones */
+    .zone-frame { position: absolute; background: #ffffff; border: 1.4px solid var(--frame-border); border-radius: 3px; z-index: 1; }
+    .zone-label { position: absolute; top: 13px; left: 20px; font-size: 18px; font-weight: 700; color: var(--ink-strong); white-space: nowrap; }
+    /* SVG Wire Layer */
+    #wires-svg { position: absolute; inset: 0; width: 2440px; height: 1100px; pointer-events: none; z-index: 12; overflow: visible; }
+    .wire-path { fill: none; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.16s ease, stroke-width 0.16s ease; }
+    .wire-path.dashed { stroke-dasharray: 7 5; }
+    .wire-label-group { transition: opacity 0.16s ease; }
+    .wire-label-bg { fill: #f4f4f4; stroke: none; rx: 4; ry: 4; }
+    .wire-label-text { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14.5px; font-weight: 500; fill: #18181b; text-anchor: middle; dominant-baseline: central; }
+    /* Draggable Whiteboard Items */
+    .wb-item { position: absolute; z-index: 8; cursor: grab; transition: box-shadow 0.15s ease, opacity 0.16s ease; }
+    .wb-item:active { cursor: grabbing; }
+    .wb-item.dragging { z-index: 30; }
+    .wb-item.selected { z-index: 25; }
+    .wb-item:focus-visible { outline: 3.5px solid #2563eb; outline-offset: 2px; }
+    body.has-selection .wb-item:not(.highlighted) { opacity: 0.34; }
+    body.has-selection .wire-path:not(.highlighted),
+    body.has-selection .wire-label-group:not(.highlighted) { opacity: 0.14; }
+    body.has-selection .wire-path.highlighted { stroke-width: 3.1; }
+    /* Standard Miro Node Box */
+    .miro-box { border-radius: 7px; border: 1.6px solid var(--node-stroke); background: #ffffff; padding: 12px 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
+    .miro-box.selected { outline: 3px solid #2563eb; outline-offset: 2px; }
+    .box-title { font-size: 19px; font-weight: 600; color: var(--ink-strong); letter-spacing: -0.01em; line-height: 1.22; }
+    .box-lines { font-size: 15.5px; line-height: 1.32; color: #27272a; font-weight: 400; }
+    /* Inline SVG Shapes (cylinders, diamonds, parallelograms) */
+    .svg-shape-wrap { display: flex; align-items: center; justify-content: center; }
+    .svg-shape-wrap.selected { outline: 3px solid #2563eb; outline-offset: 3px; border-radius: 8px; }
+    .svg-shape-wrap svg.bg-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .shape-content { position: relative; z-index: 2; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3px; }
+    .cyl-v-content { padding: 34px 12px 14px; }
+    .cyl-h-content { padding: 12px 34px 12px 20px; }
+    .diamond-content { padding: 16px 26px; }
+    .slant-content { padding: 12px 24px; }
+    .shape-title { font-size: 18px; font-weight: 600; color: var(--ink-strong); line-height: 1.2; }
+    .shape-lines { font-size: 14.5px; font-weight: 400; color: #27272a; line-height: 1.3; }
+    /* Sticky Notes */
+    .miro-sticky { padding: 16px 18px; border-radius: 0; box-shadow: 0 6px 12px rgba(0, 0, 0, 0.08); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; color: #18181b; }
+    .miro-sticky.selected { outline: 3px solid #18181b; outline-offset: 2px; }
+    .miro-sticky.yellow { background: var(--sticky-yellow); }
+    .miro-sticky.cyan { background: var(--sticky-cyan); }
+    .sticky-title { font-size: 18.5px; font-weight: 650; line-height: 1.22; color: #18181b; }
+    .sticky-body { font-size: 15.5px; font-weight: 400; line-height: 1.36; color: #27272a; }
+    /* White Speech Bubble Callout (upward pointer) */
+    .speech-bubble { background: #ffffff; border: 1.5px solid var(--node-stroke); border-radius: 18px; padding: 14px 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 5px; }
+    .speech-bubble::before { content: ""; position: absolute; top: -11px; left: 166px; width: 20px; height: 20px; background: #ffffff; border: solid var(--node-stroke); border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); }
+    .speech-bubble.selected { outline: 3px solid #2563eb; outline-offset: 2px; }
+    /* Plain Working-Board Legend */
+    .legend-card { background: rgba(255, 255, 255, 0.88); border: 1.3px solid #a1a1aa; border-radius: 6px; padding: 14px 18px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+    .legend-card.selected { outline: 3px solid #2563eb; outline-offset: 2px; }
+    .legend-heading { font-size: 15px; font-weight: 700; color: var(--ink-strong); margin-bottom: 2px; }
+    .legend-row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: #27272a; line-height: 1.25; }
+    .legend-swatch { width: 34px; height: 12px; flex-shrink: 0; }
+    /* Miro Bottom-Right Floating Zoom Pill */
+    .miro-hud { position: fixed; right: 12px; bottom: 12px; z-index: 100; max-width: calc(100% - 24px); display: inline-flex; align-items: center; gap: 2px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 5px 8px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.10); }
+    .hud-btn { appearance: none; border: none; background: transparent; color: #1e293b; font-family: inherit; font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: background 0.12s ease; }
+    .hud-btn:hover { background: #f1f5f9; }
+    .hud-zoom-readout { min-width: 48px; text-align: center; font-size: 12.5px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .hud-sep { width: 1px; height: 16px; background: #e2e8f0; margin: 0 2px; }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <div id="board">
+      <div class="board-header">
+        <span class="board-title">Photo export service</span>
+        <span class="board-tag">Request, worker &amp; failure map</span>
+        <span class="board-hint">Drag background to pan · Scroll or double-tap to zoom · Click a node to trace · Drag to rearrange</span>
+      </div>
+      <!-- Meaningful boundary frames -->
+      <div class="zone-frame" style="left:48px;top:196px;width:392px;height:196px">
+        <div class="zone-label">Clients</div>
+      </div>
+      <div class="zone-frame" style="left:556px;top:196px;width:610px;height:472px">
+        <div class="zone-label">API &amp; access</div>
+      </div>
+      <!-- SVG Wire Layer -->
+      <svg id="wires-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-charcoal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#334155" />
+          </marker>
+          <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#0891b2" />
+          </marker>
+          <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#19815b" />
+          </marker>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#dc2626" />
+          </marker>
+          <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#ea580c" />
+          </marker>
+        </defs>
+        <g id="wires-paths"></g>
+        <g id="wires-labels"></g>
+      </svg>
+      <!-- Clients -->
+      <div id="phone" tabindex="0" class="wb-item miro-box" style="left:68px;top:262px;width:156px;height:100px">
+        <div class="box-title">Phone</div>
+        <div class="box-lines">Mobile client</div>
+      </div>
+      <div id="browser" tabindex="0" class="wb-item miro-box" style="left:264px;top:262px;width:156px;height:100px">
+        <div class="box-title">Browser</div>
+        <div class="box-lines">Web client</div>
+      </div>
+      <!-- API & Access Check -->
+      <div id="api" tabindex="0" class="wb-item miro-box" style="left:584px;top:262px;width:208px;height:112px">
+        <div class="box-title">Export API</div>
+        <div class="box-lines">Export &amp; poll endpoints</div>
+      </div>
+      <div id="access" tabindex="0" class="wb-item svg-shape-wrap" style="left:936px;top:248px;width:200px;height:140px">
+        <svg class="bg-shape" viewBox="0 0 200 140" aria-hidden="true">
+          <polygon points="100,2 198,70 100,138 2,70" fill="#ffffff" stroke="#333333" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+        <div class="shape-content diamond-content">
+          <div class="shape-title">Album<br />access?</div>
+        </div>
+      </div>
+      <div id="rejected" tabindex="0" class="wb-item svg-shape-wrap" style="left:924px;top:530px;width:224px;height:96px">
+        <svg class="bg-shape" viewBox="0 0 224 96" aria-hidden="true">
+          <polygon points="22,2 222,2 202,94 2,94" fill="#ffffff" stroke="#dc2626" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+        <div class="shape-content slant-content">
+          <div class="shape-title">Rejected</div>
+          <div class="shape-lines">No job recorded</div>
+        </div>
+      </div>
+      <!-- Durable Store & Queue -->
+      <div id="postgres" tabindex="0" class="wb-item svg-shape-wrap" style="left:1382px;top:236px;width:212px;height:164px">
+        <svg class="bg-shape" viewBox="0 0 212 164" aria-hidden="true">
+          <path d="M 2 20 L 2 144 A 104 18 0 0 0 210 144 L 210 20 Z" fill="#ffffff" stroke="#333333" stroke-width="1.7" />
+          <ellipse cx="106" cy="20" rx="104" ry="18" fill="#ffffff" stroke="#333333" stroke-width="1.7" />
+          <path d="M 2 32 A 104 17 0 0 0 210 32" fill="none" stroke="#94a3b8" stroke-width="1.1" />
+        </svg>
+        <div class="shape-content cyl-v-content">
+          <div class="shape-title">Postgres</div>
+          <div class="shape-lines">Export jobs<br />(queued → ready)</div>
+        </div>
+      </div>
+      <div id="queue" tabindex="0" class="wb-item svg-shape-wrap" style="left:1360px;top:516px;width:256px;height:116px">
+        <svg class="bg-shape" viewBox="0 0 256 116" aria-hidden="true">
+          <path d="M 20 2 L 236 2 A 18 56 0 0 1 236 114 L 20 114 A 18 56 0 0 1 20 2 Z" fill="#ffffff" stroke="#333333" stroke-width="1.7" />
+          <ellipse cx="236" cy="58" rx="18" ry="56" fill="#ffffff" stroke="#333333" stroke-width="1.7" />
+        </svg>
+        <div class="shape-content cyl-h-content">
+          <div class="shape-title">Job queue</div>
+          <div class="shape-lines">Enqueued job IDs</div>
+        </div>
+      </div>
+      <!-- Worker, State Change & Object Storage -->
+      <div id="worker" tabindex="0" class="wb-item miro-box" style="left:1774px;top:514px;width:224px;height:120px">
+        <div class="box-title">Export worker</div>
+        <div class="box-lines">Reads originals &amp; builds ZIP</div>
+      </div>
+      <div id="state-ready" tabindex="0" class="wb-item svg-shape-wrap" style="left:1772px;top:270px;width:228px;height:96px">
+        <svg class="bg-shape" viewBox="0 0 228 96" aria-hidden="true">
+          <polygon points="22,2 226,2 206,94 2,94" fill="#ffffff" stroke="#19815b" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+        <div class="shape-content slant-content">
+          <div class="shape-title">Job ready</div>
+          <div class="shape-lines">queued → ready</div>
+        </div>
+      </div>
+      <div id="storage" tabindex="0" class="wb-item svg-shape-wrap" style="left:2160px;top:486px;width:212px;height:176px">
+        <svg class="bg-shape" viewBox="0 0 212 176" aria-hidden="true">
+          <path d="M 2 20 L 2 156 A 104 18 0 0 0 210 156 L 210 20 Z" fill="#ffffff" stroke="#333333" stroke-width="1.7" />
+          <ellipse cx="106" cy="20" rx="104" ry="18" fill="#ffffff" stroke="#333333" stroke-width="1.7" />
+          <path d="M 2 32 A 104 17 0 0 0 210 32" fill="none" stroke="#94a3b8" stroke-width="1.1" />
+        </svg>
+        <div class="shape-content cyl-v-content">
+          <div class="shape-title">Object storage</div>
+          <div class="shape-lines">Originals &amp;<br />output ZIPs</div>
+        </div>
+      </div>
+      <!-- Failure Decision & Speech Bubble Constraint -->
+      <div id="worker-dies" tabindex="0" class="wb-item svg-shape-wrap" style="left:1786px;top:760px;width:200px;height:136px">
+        <svg class="bg-shape" viewBox="0 0 200 136" aria-hidden="true">
+          <polygon points="100,2 198,68 100,134 2,68" fill="#ffffff" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+        <div class="shape-content diamond-content">
+          <div class="shape-title">Worker<br />dies?</div>
+        </div>
+      </div>
+      <div id="callout-redelivery" tabindex="0" class="wb-item speech-bubble" style="left:1456px;top:924px;width:360px;height:118px">
+        <div class="sticky-title">60 s redelivery</div>
+        <div class="sticky-body">If the worker dies mid-job, the queue redelivers the job ID after 60 seconds.</div>
+      </div>
+      <!-- Working Notes & Open Question -->
+      <div id="note-album-deleted" tabindex="0" class="wb-item miro-sticky yellow" style="left:2070px;top:208px;width:302px;height:182px">
+        <div class="sticky-title">Album deleted mid-export?</div>
+        <div class="sticky-body">What if someone deletes the album during export? Still undecided.</div>
+      </div>
+      <div id="note-example" tabindex="0" class="wb-item miro-sticky cyan" style="left:48px;top:676px;width:430px;height:152px">
+        <div class="sticky-title">End-to-end flow</div>
+        <div class="sticky-body">Request export → check access → save job in Postgres &amp; enqueue ID → worker zips originals → mark ready → client polls for download link.</div>
+      </div>
+      <div id="note-legend" tabindex="0" class="wb-item legend-card" style="left:48px;top:856px;width:490px;height:196px">
+        <div class="legend-heading">Path key (readable in grayscale)</div>
+        <div class="legend-row">
+          <svg class="legend-swatch" viewBox="0 0 34 12" aria-hidden="true">
+            <line x1="1" y1="6" x2="31" y2="6" stroke="#334155" stroke-width="2" />
+          </svg>
+          <span>Solid charcoal — Export request &amp; ZIP build path</span>
+        </div>
+        <div class="legend-row">
+          <svg class="legend-swatch" viewBox="0 0 34 12" aria-hidden="true">
+            <line x1="1" y1="6" x2="31" y2="6" stroke="#0891b2" stroke-width="2" />
+          </svg>
+          <span>Solid teal — Client poll &amp; download-link path</span>
+        </div>
+        <div class="legend-row">
+          <svg class="legend-swatch" viewBox="0 0 34 12" aria-hidden="true">
+            <line x1="1" y1="6" x2="31" y2="6" stroke="#19815b" stroke-width="2" />
+          </svg>
+          <span>Solid green — Job marked ready in Postgres</span>
+        </div>
+        <div class="legend-row">
+          <svg class="legend-swatch" viewBox="0 0 34 12" aria-hidden="true">
+            <line x1="1" y1="6" x2="31" y2="6" stroke="#dc2626" stroke-width="2" />
+          </svg>
+          <span>Solid red — Album access denied (rejected)</span>
+        </div>
+        <div class="legend-row">
+          <svg class="legend-swatch" viewBox="0 0 34 12" aria-hidden="true">
+            <line x1="1" y1="6" x2="31" y2="6" stroke="#ea580c" stroke-width="2" stroke-dasharray="6 4" />
+          </svg>
+          <span>Dashed orange — Worker death &amp; 60 s redelivery</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Floating Zoom Controls -->
+  <div class="miro-hud" role="toolbar" aria-label="Board zoom controls">
+    <button class="hud-btn" id="btn-zoom-out" title="Zoom out">−</button>
+    <span class="hud-zoom-readout" id="zoom-readout">100%</span>
+    <button class="hud-btn" id="btn-zoom-in" title="Zoom in">+</button>
+    <span class="hud-sep"></span>
+    <button class="hud-btn" id="btn-fit" title="Fit board to screen">Fit</button>
+    <button class="hud-btn" id="btn-reset" title="Reset dragged cards and fit">Reset</button>
+  </div>
+  <script>
+    (function () {
+      const BOARD_W = 2440;
+      const BOARD_H = 1100;
+      const MIN_SCALE = 0.08;
+      const MAX_SCALE = 2.4;
+      const viewport = document.getElementById('viewport');
+      const board = document.getElementById('board');
+      const wiresPathsG = document.getElementById('wires-paths');
+      const wiresLabelsG = document.getElementById('wires-labels');
+      const zoomReadout = document.getElementById('zoom-readout');
+      let scale = 1;
+      let panX = 0;
+      let panY = 0;
+      let selectedId = null;
+      const items = Array.from(document.querySelectorAll('.wb-item'));
+      const initialPositions = new Map();
+      items.forEach((el) => {
+        initialPositions.set(el.id, {
+          left: parseFloat(el.style.left) || 0,
+          top: parseFloat(el.style.top) || 0
+        });
+      });
+      function getBox(id) {
+        const el = document.getElementById(id);
+        const x = parseFloat(el.style.left) || 0;
+        const y = parseFloat(el.style.top) || 0;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, r: x + w, b: y + h };
+      }
+      function orthoPath(pts, radius = 14) {
+        const clean = pts.filter((v, i) => !i || Math.abs(v[0] - pts[i - 1][0]) > 0.5 || Math.abs(v[1] - pts[i - 1][1]) > 0.5);
+        if (clean.length < 2) return '';
+        let d = `M ${clean[0][0].toFixed(1)} ${clean[0][1].toFixed(1)}`;
+        for (let i = 1; i < clean.length - 1; i++) {
+          const [x0, y0] = clean[i - 1];
+          const [x1, y1] = clean[i];
+          const [x2, y2] = clean[i + 1];
+          const dx1 = x1 - x0, dy1 = y1 - y0;
+          const dx2 = x2 - x1, dy2 = y2 - y1;
+          const len1 = Math.hypot(dx1, dy1);
+          const len2 = Math.hypot(dx2, dy2);
+          if (len1 < 1 || len2 < 1) {
+            d += ` L ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+            continue;
+          }
+          const r = Math.min(radius, len1 / 2, len2 / 2);
+          const sx = x1 - (dx1 / len1) * r;
+          const sy = y1 - (dy1 / len1) * r;
+          const ex = x1 + (dx2 / len2) * r;
+          const ey = y1 + (dy2 / len2) * r;
+          d += ` L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${x1.toFixed(1)} ${y1.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+        }
+        const last = clean[clean.length - 1];
+        d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+        return d;
+      }
+      const COLORS = new Map([
+        ['charcoal', '#334155'],
+        ['teal', '#0891b2'],
+        ['green', '#19815b'],
+        ['red', '#dc2626'],
+        ['orange', '#ea580c']
+      ]);
+      function link(from, to, text, color = 'charcoal', direction = 'right', both = false, dashed = false, idSuffix = '') {
+        return {
+          id: `${from}-${to}${idSuffix}`,
+          from,
+          to,
+          color: COLORS.get(color),
+          markerEnd: `arr-${color}`,
+          markerStart: both ? `arr-${color}` : null,
+          dashed,
+          build(a, b) {
+            let points;
+            if (direction === 'right' || direction === 'left') {
+              const x = direction === 'right' ? a.r : a.x;
+              const end = direction === 'right' ? b.x : b.r;
+              const mid = (x + end) / 2;
+              points = [[x, a.cy], [mid, a.cy], [mid, b.cy], [end, b.cy]];
+            } else {
+              const y = direction === 'down' ? a.b : a.y;
+              const end = direction === 'down' ? b.y : b.b;
+              const mid = (y + end) / 2;
+              points = [[a.cx, y], [a.cx, mid], [b.cx, mid], [b.cx, end]];
+            }
+            const label = text
+              ? {
+                  text,
+                  x: (points[0][0] + points[3][0]) / 2,
+                  y: (points[0][1] + points[3][1]) / 2
+                }
+              : null;
+            return { d: orthoPath(points), label };
+          }
+        };
+      }
+      function customWire(id, from, to, color, both, dashed, buildFn) {
+        return {
+          id,
+          from,
+          to,
+          color: COLORS.get(color),
+          markerEnd: `arr-${color}`,
+          markerStart: both ? `arr-${color}` : null,
+          dashed,
+          build: buildFn
+        };
+      }
+      const WIRES = [
+        // 1. Export requests (Phone & Browser -> Export API)
+        customWire('phone-api-req', 'phone', 'api', 'charcoal', false, false, (a, b) => {
+          const sx = a.cx + 38;
+          const laneY = Math.min(a.y, b.y) - 122;
+          const dropX = b.x - 42;
+          const ey = b.cy - 28;
+          const pts = [[sx, a.y], [sx, laneY], [dropX, laneY], [dropX, ey], [b.x, ey]];
+          return { d: orthoPath(pts), label: { text: 'request export', x: (sx + dropX) / 2, y: laneY } };
+        }),
+        customWire('browser-api-req', 'browser', 'api', 'charcoal', false, false, (a, b) => {
+          const sy = a.cy + 18;
+          const ey = b.cy + 12;
+          const midX = (a.r + b.x) / 2;
+          const pts = [[a.r, sy], [midX, sy], [midX, ey], [b.x, ey]];
+          return { d: orthoPath(pts), label: { text: 'request export', x: (a.r + b.x) / 2 - 8, y: (sy + ey) / 2 } };
+        }),
+        // 2. Client polling & download link (separate read path, teal)
+        customWire('browser-api-poll', 'browser', 'api', 'teal', true, false, (a, b) => {
+          const laneY = Math.max(a.b, b.b) + 72;
+          const ex = b.cx - 24;
+          const pts = [[a.cx, a.b], [a.cx, laneY], [ex, laneY], [ex, b.b]];
+          return { d: orthoPath(pts), label: { text: 'poll / download link', x: (a.cx + ex) / 2, y: laneY } };
+        }),
+        customWire('phone-api-poll', 'phone', 'api', 'teal', true, false, (a, b) => {
+          const laneY = Math.max(a.b, b.b) + 132;
+          const ex = b.cx + 24;
+          const pts = [[a.cx, a.b], [a.cx, laneY], [ex, laneY], [ex, b.b]];
+          return { d: orthoPath(pts), label: { text: 'poll / download link', x: (a.cx + ex) / 2, y: laneY } };
+        }),
+        customWire('api-postgres-poll', 'api', 'postgres', 'teal', true, false, (a, b) => {
+          const sx = a.r - 36;
+          const laneY = Math.min(a.y, b.y) - 96;
+          const pts = [[sx, a.y], [sx, laneY], [b.cx, laneY], [b.cx, b.y]];
+          return { d: orthoPath(pts), label: { text: 'read job status (ready?)', x: (sx + b.cx) / 2, y: laneY } };
+        }),
+        // 3. Access check & admission branches
+        link('api', 'access', 'check access', 'charcoal', 'right'),
+        link('access', 'rejected', 'No — reject', 'red', 'down'),
+        customWire('access-postgres', 'access', 'postgres', 'charcoal', false, false, (a, b) => {
+          const midX = (a.r + b.x) / 2;
+          const pts = [[a.r, a.cy], [midX, a.cy], [midX, b.cy], [b.x, b.cy]];
+          return { d: orthoPath(pts), label: { text: 'Yes · 1. record job', x: midX + 14, y: (a.cy + b.cy) / 2 } };
+        }),
+        customWire('access-queue', 'access', 'queue', 'charcoal', false, false, (a, b) => {
+          const branchX = a.r + 48;
+          const pts = [[a.r, a.cy], [branchX, a.cy], [branchX, b.cy], [b.x, b.cy]];
+          return { d: orthoPath(pts), label: { text: '2. enqueue job ID', x: (branchX + b.x) / 2, y: b.cy } };
+        }),
+        // 4. Worker delivery, storage I/O & ready update
+        link('queue', 'worker', 'deliver job ID', 'charcoal', 'right'),
+        customWire('storage-worker-read', 'storage', 'worker', 'charcoal', false, false, (a, b) => {
+          const ay = a.cy - 28;
+          const by = b.cy - 28;
+          const midX = (a.x + b.r) / 2;
+          const pts = [[a.x, ay], [midX, ay], [midX, by], [b.r, by]];
+          return { d: orthoPath(pts), label: { text: 'read originals', x: midX, y: (ay + by) / 2 } };
+        }),
+        customWire('worker-storage-write', 'worker', 'storage', 'charcoal', false, false, (a, b) => {
+          const ay = a.cy + 28;
+          const by = b.cy + 28;
+          const midX = (a.r + b.x) / 2;
+          const pts = [[a.r, ay], [midX, ay], [midX, by], [b.x, by]];
+          return { d: orthoPath(pts), label: { text: 'write ZIP', x: midX, y: (ay + by) / 2 } };
+        }),
+        link('worker', 'state-ready', 'mark job ready', 'green', 'up'),
+        customWire('ready-postgres', 'state-ready', 'postgres', 'green', false, false, (a, b) => {
+          const sx = a.x + 12; // align flush with parallelogram slanted left edge at mid-height
+          const midX = (sx + b.r) / 2;
+          const pts = [[sx, a.cy], [midX, a.cy], [midX, b.cy], [b.r, b.cy]];
+          return { d: orthoPath(pts), label: { text: 'status = ready', x: midX, y: (a.cy + b.cy) / 2 } };
+        }),
+        // 5. Worker death & 60 s queue redelivery
+        link('worker', 'worker-dies', 'worker stops', 'orange', 'down', false, true),
+        customWire('dies-queue-redeliver', 'worker-dies', 'queue', 'orange', false, true, (a, b) => {
+          const pts = [[a.x, a.cy], [b.cx, a.cy], [b.cx, b.b]];
+          return { d: orthoPath(pts), label: { text: 'Yes · redeliver after 60 s', x: (a.x + b.cx) / 2, y: a.cy } };
+        })
+      ];
+      const ids = new Set();
+      for (const wire of WIRES) {
+        if (!wire.color || !document.getElementById(wire.markerEnd)) throw Error('Unknown wire color for '+wire.id);
+        if (ids.has(wire.id)) throw Error('Give parallel wires unique IDs and lanes: '+wire.id);
+        ids.add(wire.id);
+      }
+      function renderWires() {
+        wiresPathsG.innerHTML = '';
+        wiresLabelsG.innerHTML = '';
+        const ns = 'http://www.w3.org/2000/svg';
+        WIRES.forEach((w) => {
+          const boxA = getBox(w.from);
+          const boxB = getBox(w.to);
+          const { d, label } = w.build(boxA, boxB);
+          const path = document.createElementNS(ns, 'path');
+          path.setAttribute('d', d);
+          path.setAttribute('stroke', w.color);
+          path.setAttribute('class', 'wire-path' + (w.dashed ? ' dashed' : ''));
+          path.dataset.wireId = w.id;
+          path.dataset.from = w.from;
+          path.dataset.to = w.to;
+          if (w.markerStart) path.setAttribute('marker-start', `url(#${w.markerStart})`);
+          if (w.markerEnd) path.setAttribute('marker-end', `url(#${w.markerEnd})`);
+          wiresPathsG.appendChild(path);
+          if (label) {
+            const g = document.createElementNS(ns, 'g');
+            g.setAttribute('class', 'wire-label-group');
+            g.dataset.wireId = w.id;
+            g.dataset.from = w.from;
+            g.dataset.to = w.to;
+            const rect = document.createElementNS(ns, 'rect');
+            rect.setAttribute('class', 'wire-label-bg');
+            const txt = document.createElementNS(ns, 'text');
+            txt.setAttribute('class', 'wire-label-text');
+            txt.setAttribute('x', label.x.toFixed(1));
+            txt.setAttribute('y', label.y.toFixed(1));
+            txt.textContent = label.text;
+            g.appendChild(rect);
+            g.appendChild(txt);
+            wiresLabelsG.appendChild(g);
+            const measuredW = txt.getComputedTextLength ? txt.getComputedTextLength() : label.text.length * 7.5;
+            const boxW = measuredW + 14;
+            const boxH = 22;
+            rect.setAttribute('x', (label.x - boxW / 2).toFixed(1));
+            rect.setAttribute('y', (label.y - boxH / 2).toFixed(1));
+            rect.setAttribute('width', boxW.toFixed(1));
+            rect.setAttribute('height', boxH);
+          }
+        });
+        applyHighlightClasses();
+      }
+      function applyHighlightClasses() {
+        document.body.classList.toggle('has-selection', Boolean(selectedId));
+        const connectedNodes = new Set();
+        if (selectedId) connectedNodes.add(selectedId);
+        document.querySelectorAll('.wire-path').forEach((p) => {
+          const hit = selectedId && (p.dataset.from === selectedId || p.dataset.to === selectedId);
+          p.classList.toggle('highlighted', Boolean(hit));
+          if (hit) {
+            connectedNodes.add(p.dataset.from);
+            connectedNodes.add(p.dataset.to);
+          }
+        });
+        document.querySelectorAll('.wire-label-group').forEach((g) => {
+          const hit = selectedId && (g.dataset.from === selectedId || g.dataset.to === selectedId);
+          g.classList.toggle('highlighted', Boolean(hit));
+        });
+        items.forEach((el) => {
+          el.classList.toggle('selected', el.id === selectedId);
+          el.classList.toggle('highlighted', connectedNodes.has(el.id));
+        });
+      }
+      function applyTransform() {
+        board.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+        const minor = 24 * scale;
+        const major = 120 * scale;
+        viewport.style.backgroundSize =
+          `${major}px ${major}px, ${major}px ${major}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
+        viewport.style.backgroundPosition =
+          `${panX}px ${panY}px, ${panX}px ${panY}px, ${panX}px ${panY}px, ${panX}px ${panY}px`;
+        zoomReadout.textContent = `${Math.round(scale * 100)}%`;
+      }
+      function fitBoard() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const pad = 20;
+        const sx = (vw - pad * 2) / BOARD_W;
+        const sy = (vh - pad * 2) / BOARD_H;
+        scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(sx, sy)));
+        panX = (vw - BOARD_W * scale) / 2;
+        panY = (vh - BOARD_H * scale) / 2;
+        applyTransform();
+      }
+      function zoomAt(factor, cx, cy) {
+        const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor));
+        const ratio = next / scale;
+        panX = cx - (cx - panX) * ratio;
+        panY = cy - (cy - panY) * ratio;
+        scale = next;
+        applyTransform();
+      }
+      // Background panning
+      let isPanning = false;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panMoved = false;
+      viewport.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.target.closest('.wb-item') || e.target.closest('.miro-hud')) return;
+        isPanning = true;
+        panMoved = false;
+        panStartX = e.clientX - panX;
+        panStartY = e.clientY - panY;
+        viewport.classList.add('panning');
+        viewport.setPointerCapture(e.pointerId);
+      });
+      viewport.addEventListener('pointermove', (e) => {
+        if (!isPanning) return;
+        const nx = e.clientX - panStartX;
+        const ny = e.clientY - panStartY;
+        if (Math.hypot(nx - panX, ny - panY) > 3) panMoved = true;
+        panX = nx;
+        panY = ny;
+        applyTransform();
+      });
+      viewport.addEventListener('pointerup', () => {
+        if (!isPanning) return;
+        isPanning = false;
+        viewport.classList.remove('panning');
+        if (!panMoved) {
+          selectedId = null;
+          applyHighlightClasses();
+        }
+      });
+      viewport.addEventListener('pointercancel', () => {
+        isPanning = false;
+        viewport.classList.remove('panning');
+      });
+      // Double-tap zoom for touch devices
+      let lastTap = null;
+      viewport.addEventListener('pointerup', (e) => {
+        if (e.pointerType !== 'touch' || !e.isPrimary) return;
+        if (
+          lastTap &&
+          e.timeStamp - lastTap.timeStamp < 350 &&
+          Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 28
+        ) {
+          if (scale >= MAX_SCALE - 0.01) fitBoard();
+          else zoomAt(2, e.clientX, e.clientY);
+          lastTap = null;
+        } else {
+          lastTap = e;
+        }
+      });
+      // Mouse wheel zoom around cursor
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+        const bounds = viewport.getBoundingClientRect();
+        zoomAt(factor, e.clientX - bounds.left, e.clientY - bounds.top);
+      }, { passive: false });
+      // Clear selection on Escape
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && selectedId) {
+          selectedId = null;
+          applyHighlightClasses();
+        }
+      });
+      // Draggable items + click-to-trace
+      items.forEach((el) => {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectedId = selectedId === el.id ? null : el.id;
+            applyHighlightClasses();
+          }
+        });
+        let dragging = false;
+        let moved = false;
+        let startClientX = 0;
+        let startClientY = 0;
+        let startLeft = 0;
+        let startTop = 0;
+        el.addEventListener('pointerdown', (e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          e.stopPropagation();
+          dragging = true;
+          moved = false;
+          startClientX = e.clientX;
+          startClientY = e.clientY;
+          startLeft = parseFloat(el.style.left) || 0;
+          startTop = parseFloat(el.style.top) || 0;
+          el.classList.add('dragging');
+          el.setPointerCapture(e.pointerId);
+        });
+        el.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const dx = (e.clientX - startClientX) / scale;
+          const dy = (e.clientY - startClientY) / scale;
+          if (!moved && Math.hypot(dx, dy) * scale < 5) return;
+          moved = true;
+          el.style.left = `${Math.round(startLeft + dx)}px`;
+          el.style.top = `${Math.round(startTop + dy)}px`;
+          renderWires();
+        });
+        el.addEventListener('pointercancel', () => {
+          dragging = false;
+          el.classList.remove('dragging');
+        });
+        el.addEventListener('pointerup', () => {
+          if (!dragging) return;
+          dragging = false;
+          el.classList.remove('dragging');
+          if (!moved) {
+            selectedId = selectedId === el.id ? null : el.id;
+            applyHighlightClasses();
+          }
+        });
+      });
+      // HUD buttons
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        zoomAt(1.18, window.innerWidth / 2, window.innerHeight / 2);
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        zoomAt(1 / 1.18, window.innerWidth / 2, window.innerHeight / 2);
+      });
+      document.getElementById('btn-fit').addEventListener('click', fitBoard);
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        items.forEach((el) => {
+          const pos = initialPositions.get(el.id);
+          if (pos) {
+            el.style.left = `${pos.left}px`;
+            el.style.top = `${pos.top}px`;
+          }
+        });
+        selectedId = null;
+        renderWires();
+        fitBoard();
+      });
+      window.addEventListener('resize', fitBoard);
+      renderWires();
+      fitBoard();
+    })();
+  </script>
+</body>
+</html>
